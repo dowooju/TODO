@@ -65,7 +65,8 @@ function TaskForm({
 
   return (
     <Modal title={title} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
+      {/* 브라우저(WebView)가 예전에 입력한 제목을 Tab 으로 자동 완성하지 않도록 끈다 */}
+      <form onSubmit={submit} className="space-y-4" autoComplete="off">
         <div>
           <label className={label} htmlFor="task-title">
             제목 <span className="text-brand-400">*</span>
@@ -73,6 +74,7 @@ function TaskForm({
           <input
             id="task-title"
             autoFocus
+            autoComplete="off"
             className={field}
             value={v.title}
             onChange={(e) => patch({ title: e.target.value })}
@@ -150,6 +152,7 @@ function TaskForm({
           </label>
           <textarea
             id="task-desc"
+            autoComplete="off"
             rows={4}
             className={`${field} resize-none`}
             value={v.description}

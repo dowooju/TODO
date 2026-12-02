@@ -1,48 +1,44 @@
 import type { GoogleEvent } from "../types";
 
-/** 구글 캘린더 색(파랑) 왼쪽 막대로 앱 할 일과 구분한다 */
-const GOOGLE_BLUE = "#4f7fd6";
+/** 구글 캘린더 일정 색 (파랑). 할 일 카드와 같은 모양에 색만 다르게 쓴다 */
+export const GOOGLE_PALETTE = { bg: "#e4ecfb", border: "#b4c9ef", text: "#3b67b8" };
 
-function timeLabel(e: GoogleEvent) {
-  return e.startTime ?? "종일";
+function timeRange(e: GoogleEvent) {
+  return e.startTime ? `${e.startTime}${e.endTime ? ` – ${e.endTime}` : ""}` : "종일";
 }
 
-/** 월간 달력 칸 안의 한 줄짜리 구글 일정 */
-export function GoogleEventChip({ event, compact, onDark }: { event: GoogleEvent; compact?: boolean; onDark?: boolean }) {
+/** 체크박스 자리에 들어가는 구글 일정 표시 (완료 체크가 없는 일정이라 동그라미) */
+export function GoogleMark({ size = 16 }: { size?: number }) {
   return (
     <span
-      title={`${timeLabel(event)} ${event.summary} (구글 캘린더)`}
-      className={`block truncate border-l-2 pl-1 leading-4 font-normal ${compact ? "text-[11px]" : "text-xs"} ${
-        onDark ? "border-white text-white/90" : "text-gray-600"
-      }`}
-      style={onDark ? undefined : { borderColor: GOOGLE_BLUE }}
+      aria-hidden
+      className="flex shrink-0 items-center justify-center"
+      style={{ width: size, height: size }}
     >
-      {event.startTime && <span className={onDark ? "" : "text-gray-400"}>{event.startTime} </span>}
-      {event.summary}
+      <span className="rounded-full" style={{ width: size * 0.62, height: size * 0.62, background: GOOGLE_PALETTE.text }} />
     </span>
   );
 }
 
-/** 주간 화면의 "구글 캘린더 일정" 목록 (읽기 전용) */
-export function GoogleEventList({ events }: { events: GoogleEvent[] }) {
-  if (events.length === 0) return null;
+/** 주간 체크리스트 안의 구글 일정 카드 (읽기 전용) */
+export function GoogleEventItem({ event }: { event: GoogleEvent }) {
   return (
-    <section aria-label="구글 캘린더 일정" className="mb-3">
-      <ul className="space-y-1.5">
-        {events.map((e) => (
-          <li
-            key={e.id}
-            className="flex items-center gap-2 rounded-lg border border-dashed border-[#c5d5f2] bg-white px-4 py-2 text-sm text-gray-700"
-          >
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: GOOGLE_BLUE }} aria-hidden />
-            <span className="w-24 shrink-0 text-xs text-gray-500">
-              {e.startTime ? `${e.startTime} – ${e.endTime ?? ""}` : "종일"}
-            </span>
-            <span className="min-w-0 flex-1 break-words">{e.summary}</span>
-            <span className="shrink-0 text-[11px] text-gray-400">구글 캘린더</span>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <li
+      aria-label={`${event.summary} (구글 캘린더 일정)`}
+      title="구글 캘린더 일정이에요. 수정은 구글 캘린더에서 할 수 있어요."
+      className="flex items-start gap-1.5 rounded-lg px-4 py-3 text-[15px]"
+      style={{ background: GOOGLE_PALETTE.bg, border: `1px solid ${GOOGLE_PALETTE.border}`, margin: 1 }}
+    >
+      <span className="mt-[3px]">
+        <GoogleMark />
+      </span>
+      <span className="min-w-0 flex-1 break-words">
+        <span className="font-bold" style={{ color: GOOGLE_PALETTE.text }}>
+          [구글]
+        </span>{" "}
+        {event.summary}
+      </span>
+      <span className="mt-0.5 shrink-0 text-xs text-gray-500">{timeRange(event)}</span>
+    </li>
   );
 }

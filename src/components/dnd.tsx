@@ -15,6 +15,7 @@ import {
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  type Modifier,
 } from "@dnd-kit/core";
 import { useState, type ReactNode } from "react";
 import { paletteOf } from "../lib/tagColors";
@@ -22,6 +23,20 @@ import { useApp } from "../store";
 
 export const SOMEDAY_DROP_ID = "someday";
 const dateDropId = (dateKey: string) => `date:${dateKey}`;
+
+/**
+ * 끌고 있는 미리보기가 항상 마우스 바로 옆에 붙도록 옮긴다.
+ * 그대로 두면 카드의 왼쪽 위 기준으로 그려져서, 카드 오른쪽 빈 곳을 잡으면 미리보기가 멀리 떨어져 보인다.
+ */
+const followCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  if (!draggingNodeRect || !activatorEvent || !("clientX" in activatorEvent)) return transform;
+  const { clientX, clientY } = activatorEvent as PointerEvent;
+  return {
+    ...transform,
+    x: transform.x + clientX - draggingNodeRect.left - 14,
+    y: transform.y + clientY - draggingNodeRect.top - draggingNodeRect.height / 2,
+  };
+};
 
 export function DndProvider({ children }: { children: ReactNode }) {
   const { tasks, tags, moveTask } = useApp();
@@ -53,7 +68,7 @@ export function DndProvider({ children }: { children: ReactNode }) {
       onDragCancel={() => setActiveId(null)}
     >
       {children}
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay dropAnimation={null} modifiers={[followCursor]}>
         {active && (
           <div
             className="max-w-64 cursor-grabbing truncate rounded-lg border px-3 py-2 text-sm shadow-lg"
@@ -85,6 +100,12 @@ export function useTaskDraggable(taskId: string) {
 export function useDateDroppable(dateKey: string) {
   const { setNodeRef, isOver } = useDroppable({ id: dateDropId(dateKey) });
   return { dropRef: setNodeRef, isOver };
+}
+
+/** 주간 바 양옆의 "이전 주 / 다음 주" 칸. 여기에 놓아도 날짜는 바뀌지 않는다 */
+export function useWeekShiftDroppable(direction: "prev" | "next") {
+  const { setNodeRef, isOver, active } = useDroppable({ id: `week:${direction}` });
+  return { dropRef: setNodeRef, isOver, isDragging: active != null };
 }
 
 export function useSomedayDroppable() {

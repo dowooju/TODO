@@ -62,6 +62,35 @@ describe("App", () => {
     expect(screen.getByRole("complementary", { name: "언젠가 할 일" })).toBeInTheDocument();
   });
 
+  it("월간 칸에 [태그] 제목이 보이고, 선택한 날짜를 다시 누르면 월간 달력으로 돌아간다", async () => {
+    const today = todayKey();
+    mockBackend.reset({ tasks: [task("토익 공부하기", 1, { date: today, tagId: "tag-study" })] });
+    const user = userEvent.setup();
+    render(<App />);
+
+    const cell = await screen.findByRole("button", { name: new RegExp(`${today} 할 일 1개`) });
+    expect(within(cell).getByText("[공부]")).toBeInTheDocument();
+    expect(within(cell).getByText("토익 공부하기")).toBeInTheDocument();
+
+    await user.click(cell);
+    await user.click(await screen.findByRole("button", { name: `${today} 선택` }));
+    expect(await screen.findByRole("region", { name: "월간 달력" })).toBeInTheDocument();
+  });
+
+  it("상세 설명을 더블클릭하면 그 자리에서 고칠 수 있다", async () => {
+    const today = todayKey();
+    mockBackend.reset({ tasks: [task("장보기", 1, { date: today, description: "우유" })] });
+    useApp.setState({ view: "week", selectedDate: today });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "장보기 상세 보기" }));
+    await user.dblClick(screen.getByText("우유"));
+    const box = screen.getByRole("textbox", { name: "상세 설명 수정" });
+    await user.type(box, ", 계란{Control>}{Enter}{/Control}");
+    expect(await screen.findByText("우유, 계란")).toBeInTheDocument();
+  });
+
   it("언젠가 할 일의 '오늘 하기'를 누르면 오늘 날짜로 옮겨진다 (F-12)", async () => {
     mockBackend.reset({ tasks: [task("동생이랑 게임하기", 1)] });
     const user = userEvent.setup();
