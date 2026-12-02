@@ -6,7 +6,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::models::{GoogleEvent, Settings, Tag, TagInput, Task, TaskInput};
+use crate::models::{DayOrder, GoogleEvent, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput};
 
 pub const TAG_COLORS: &[&str] = &["purple", "yellow", "sky", "orange", "green", "pink", "teal", "gray"];
 
@@ -158,6 +158,48 @@ pub fn delete_task(conn: &Connection, id: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// 할 일 순서 바꾸기. `ids` 는 같은 묶음(같은 날짜, 또는 언젠가 할 일의 같은 태그) 안의 새 순서다.
+/// 그 묶음이 원래 쓰던 sort_order 값들을 새 순서대로 다시 나눠 가지므로 다른 할 일의 순서에는 영향이 없다.
+/// 구글로 보낼 내용이 아니므로 updated_at 은 건드리지 않는다.
+pub fn reorder_tasks(conn: &Connection, ids: &[String]) -> AppResult<()> {
+    let mut orders = Vec::with_capacity(ids.len());
+    for id in ids {
+        orders.push(get_task(conn, id)?.sort_order);
+    }
+    orders.sort_unstable();
+    for (id, order) in ids.iter().zip(orders) {
+        conn.execute("UPDATE tasks SET sort_order = ?2 WHERE id = ?1", params![id, order])?;
+    }
+    Ok(())
+}
+
+// ───────────────────────── 날짜별 순서 ─────────────────────────
+
+pub fn list_day_orders(conn: &Connection) -> AppResult<Vec<DayOrder>> {
+    let mut stmt = conn.prepare("SELECT date, item_id FROM day_order ORDER BY date, position")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out: Vec<DayOrder> = Vec::new();
+    for row in rows {
+        let (date, id) = row?;
+        match out.last_mut() {
+            Some(last) if last.date == date => last.ids.push(id),
+            _ => out.push(DayOrder { date, ids: vec![id] }),
+        }
+    }
+    Ok(out)
+}
+
+/// 그 날짜의 순서를 통째로 바꾼다
+pub fn set_day_order(conn: &Connection, date: &str, ids: &[String]) -> AppResult<()> {
+    let date = normalize_date(Some(date.to_string()))?.ok_or_else(|| AppError::Invalid("날짜가 없습니다.".into()))?;
+    conn.execute("DELETE FROM day_order WHERE date = ?1", [&date])?;
+    let mut stmt = conn.prepare("INSERT OR IGNORE INTO day_order (date, item_id, position) VALUES (?1, ?2, ?3)")?;
+    for (i, id) in ids.iter().enumerate() {
+        stmt.execute(params![date, id, i as i64])?;
+    }
+    Ok(())
+}
+
 // ───────────────────────── 태그 ─────────────────────────
 
 fn validate_tag(input: &TagInput) -> AppResult<(String, String)> {
@@ -211,6 +253,81 @@ pub fn update_tag(conn: &Connection, id: &str, input: TagInput) -> AppResult<Tag
 /// 태그를 지우면 그 태그가 붙은 할 일은 태그 없음이 된다 (ON DELETE SET NULL)
 pub fn delete_tag(conn: &Connection, id: &str) -> AppResult<()> {
     conn.execute("DELETE FROM tags WHERE id = ?1", [id])?;
+    Ok(())
+}
+
+/// 태그 순서 바꾸기. `ids` 순서대로 1, 2, 3... 을 매긴다 (언젠가 할 일 묶음 순서에 반영된다)
+pub fn reorder_tags(conn: &Connection, ids: &[String]) -> AppResult<()> {
+    for (i, id) in ids.iter().enumerate() {
+        conn.execute("UPDATE tags SET sort_order = ?2 WHERE id = ?1", params![id, i as i64 + 1])?;
+    }
+    Ok(())
+}
+
+// ───────────────────────── 기간 일정 ─────────────────────────
+
+const PERIOD_COLUMNS: &str = "id, title, start_date, end_date, tag_id, created_at, updated_at";
+
+fn row_to_period(r: &Row) -> rusqlite::Result<Period> {
+    Ok(Period {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        start_date: r.get(2)?,
+        end_date: r.get(3)?,
+        tag_id: r.get(4)?,
+        created_at: r.get(5)?,
+        updated_at: r.get(6)?,
+    })
+}
+
+pub fn list_periods(conn: &Connection) -> AppResult<Vec<Period>> {
+    let mut stmt =
+        conn.prepare(&format!("SELECT {PERIOD_COLUMNS} FROM periods ORDER BY start_date, end_date DESC, created_at"))?;
+    let rows = stmt.query_map([], row_to_period)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn get_period(conn: &Connection, id: &str) -> AppResult<Period> {
+    conn.query_row(&format!("SELECT {PERIOD_COLUMNS} FROM periods WHERE id = ?1"), [id], row_to_period)
+        .optional()?
+        .ok_or_else(|| AppError::NotFound(format!("기간 일정 {id}")))
+}
+
+/// 제목·날짜를 검사한다. 끝 날짜가 시작보다 앞이면 (거꾸로 끌었을 때) 둘을 바꾼다.
+fn normalize_period(conn: &Connection, input: PeriodInput) -> AppResult<(String, String, String, Option<String>)> {
+    let title = normalize_title(&input.title)?;
+    let start = normalize_date(Some(input.start_date))?
+        .ok_or_else(|| AppError::Invalid("시작 날짜를 정해 주세요.".into()))?;
+    let end = normalize_date(Some(input.end_date))?
+        .ok_or_else(|| AppError::Invalid("끝 날짜를 정해 주세요.".into()))?;
+    let (start, end) = if start <= end { (start, end) } else { (end, start) };
+    let tag_id = normalize_tag_id(conn, input.tag_id)?;
+    Ok((title, start, end, tag_id))
+}
+
+pub fn create_period(conn: &Connection, input: PeriodInput) -> AppResult<Period> {
+    let (title, start, end, tag_id) = normalize_period(conn, input)?;
+    let id = Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO periods (id, title, start_date, end_date, tag_id, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
+        params![id, title, start, end, tag_id, now()],
+    )?;
+    get_period(conn, &id)
+}
+
+pub fn update_period(conn: &Connection, id: &str, input: PeriodInput) -> AppResult<Period> {
+    get_period(conn, id)?;
+    let (title, start, end, tag_id) = normalize_period(conn, input)?;
+    conn.execute(
+        "UPDATE periods SET title = ?2, start_date = ?3, end_date = ?4, tag_id = ?5, updated_at = ?6 WHERE id = ?1",
+        params![id, title, start, end, tag_id, now()],
+    )?;
+    get_period(conn, id)
+}
+
+pub fn delete_period(conn: &Connection, id: &str) -> AppResult<()> {
+    conn.execute("DELETE FROM periods WHERE id = ?1", [id])?;
     Ok(())
 }
 
@@ -360,6 +477,62 @@ mod tests {
         let t = create_task(&c, i).unwrap();
         delete_tag(&c, &tag.id).unwrap();
         assert_eq!(get_task(&c, &t.id).unwrap().tag_id, None);
+    }
+
+    #[test]
+    fn reorder_tasks_only_shuffles_the_group() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let a = create_task(&c, input("a", Some("2026-12-01"))).unwrap();
+        let other = create_task(&c, input("other", Some("2026-12-02"))).unwrap();
+        let b = create_task(&c, input("b", Some("2026-12-01"))).unwrap();
+        reorder_tasks(&c, &[b.id.clone(), a.id.clone()]).unwrap();
+        let ids: Vec<_> = list_tasks(&c).unwrap().into_iter().map(|t| t.id).collect();
+        assert_eq!(ids, vec![b.id, other.id, a.id]);
+    }
+
+    #[test]
+    fn reorder_tags_sets_new_order() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let mut ids: Vec<_> = list_tags(&c).unwrap().into_iter().map(|t| t.id).collect();
+        ids.reverse();
+        reorder_tags(&c, &ids).unwrap();
+        let after: Vec<_> = list_tags(&c).unwrap().into_iter().map(|t| t.id).collect();
+        assert_eq!(after, ids);
+    }
+
+    #[test]
+    fn period_swaps_reversed_dates_and_requires_title() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let p = create_period(
+            &c,
+            PeriodInput {
+                title: "연주 휴가".into(),
+                start_date: "2026-12-17".into(),
+                end_date: "2026-12-13".into(),
+                tag_id: None,
+            },
+        )
+        .unwrap();
+        assert_eq!((p.start_date.as_str(), p.end_date.as_str()), ("2026-12-13", "2026-12-17"));
+        let bad = PeriodInput { title: " ".into(), start_date: "2026-12-01".into(), end_date: "2026-12-02".into(), tag_id: None };
+        assert!(create_period(&c, bad).is_err());
+        delete_period(&c, &p.id).unwrap();
+        assert!(list_periods(&c).unwrap().is_empty());
+    }
+
+    #[test]
+    fn day_order_roundtrip_and_replace() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        set_day_order(&c, "2026-12-14", &["gcal:a".into(), "t1".into()]).unwrap();
+        set_day_order(&c, "2026-12-14", &["t1".into(), "gcal:a".into()]).unwrap();
+        set_day_order(&c, "2026-12-15", &["t2".into()]).unwrap();
+        let orders = list_day_orders(&c).unwrap();
+        assert_eq!(orders.len(), 2);
+        assert_eq!(orders[0].ids, vec!["t1".to_string(), "gcal:a".to_string()]);
     }
 
     #[test]

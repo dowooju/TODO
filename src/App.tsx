@@ -3,6 +3,7 @@ import { onDataChanged, onGoogleAuthChanged } from "./api";
 import { DndProvider } from "./components/dnd";
 import { LoginScreen } from "./components/LoginScreen";
 import { MonthCalendar } from "./components/MonthCalendar";
+import { PeriodFormModal } from "./components/PeriodFormModal";
 import { SomedayPanel } from "./components/SomedayPanel";
 import { TaskDetail } from "./components/TaskDetail";
 import { TaskFormModal } from "./components/TaskFormModal";
@@ -61,6 +62,7 @@ function MainScreen() {
         </main>
       </DndProvider>
       <TaskFormModal />
+      <PeriodFormModal />
     </div>
   );
 }

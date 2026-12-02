@@ -173,7 +173,7 @@ function TaskForm({
   );
 }
 
-function TagChip({
+export function TagChip({
   selected,
   onClick,
   bg,

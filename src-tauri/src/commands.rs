@@ -7,7 +7,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::models::{GoogleEvent, Settings, Tag, TagInput, Task, TaskInput};
+use crate::models::{DayOrder, GoogleEvent, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput};
 use crate::repo;
 use crate::sync::{outbox, SyncHandle};
 
@@ -87,6 +87,63 @@ pub fn delete_task(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<(
     })
 }
 
+/// 같은 날짜(또는 언젠가 할 일의 같은 태그) 안에서 순서 바꾸기. 구글과는 상관없는 앱 안의 순서다.
+#[tauri::command]
+pub fn reorder_tasks(app: AppHandle, db: State<'_, Db>, ids: Vec<String>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        repo::reorder_tasks(&tx, &ids)?;
+        tx.commit()?;
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_day_orders(db: State<'_, Db>) -> AppResult<Vec<DayOrder>> {
+    repo::list_day_orders(&db.conn())
+}
+
+/// 그날 체크리스트(할 일 + 구글 일정)의 순서. 앱 안에서만 쓰는 순서라 구글로는 보내지 않는다
+#[tauri::command]
+pub fn set_day_order(app: AppHandle, db: State<'_, Db>, date: String, ids: Vec<String>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        repo::set_day_order(&tx, &date, &ids)?;
+        tx.commit()?;
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_periods(db: State<'_, Db>) -> AppResult<Vec<Period>> {
+    repo::list_periods(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_period(app: AppHandle, db: State<'_, Db>, input: PeriodInput) -> AppResult<Period> {
+    let p = repo::create_period(&db.conn(), input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn update_period(app: AppHandle, db: State<'_, Db>, id: String, input: PeriodInput) -> AppResult<Period> {
+    let p = repo::update_period(&db.conn(), &id, input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn delete_period(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    repo::delete_period(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
 /// 달력에 함께 보여줄 구글 캘린더 일정 (F-24)
 #[tauri::command]
 pub fn list_google_events(db: State<'_, Db>) -> AppResult<Vec<GoogleEvent>> {
@@ -115,6 +172,18 @@ pub fn update_tag(app: AppHandle, db: State<'_, Db>, id: String, input: TagInput
 #[tauri::command]
 pub fn delete_tag(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
     repo::delete_tag(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_tags(app: AppHandle, db: State<'_, Db>, ids: Vec<String>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        repo::reorder_tags(&tx, &ids)?;
+        tx.commit()?;
+    }
     notify_changed(&app);
     Ok(())
 }

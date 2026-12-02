@@ -4,13 +4,22 @@ import { paletteOf } from "../lib/tagColors";
 import { filterByTag, somedayTasks, useApp } from "../store";
 import type { Tag, Task } from "../types";
 import { Checkbox, TagLabel, addButton } from "./common";
-import { useSomedayDroppable, useTaskDraggable } from "./dnd";
+import { SortableList, useSomedayDroppable, useTaskDraggable } from "./dnd";
 
 /** 오른쪽 "언젠가 할 일" 패널 (F-4, F-8, F-12, F-17) */
 export function SomedayPanel() {
   const { tasks, tags, tagFilter, openForm } = useApp();
   const items = useMemo(() => somedayTasks(filterByTag(tasks, tagFilter), tags), [tasks, tags, tagFilter]);
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  // 태그별로 묶는다 (태그 관리의 순서대로, 태그 없는 항목은 마지막). 묶음 안에서만 순서를 바꿀 수 있다
+  const groups = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const t of items) {
+      const key = t.tagId ?? "";
+      map.set(key, [...(map.get(key) ?? []), t]);
+    }
+    return [...map.entries()];
+  }, [items]);
   // 달력의 할 일을 여기로 끌어 놓으면 날짜가 해제된다 (F-14)
   const { dropRef, isOver } = useSomedayDroppable();
 
@@ -24,8 +33,12 @@ export function SomedayPanel() {
     >
       <h2 className="mb-3 font-bold">언젠가 할 일</h2>
       <ul className="-mr-1 flex-1 space-y-2.5 overflow-y-auto pr-1">
-        {items.map((t) => (
-          <SomedayItem key={t.id} task={t} tag={t.tagId ? tagMap.get(t.tagId) : undefined} />
+        {groups.map(([key, group]) => (
+          <SortableList key={key || "none"} ids={group.map((t) => t.id)}>
+            {group.map((t) => (
+              <SomedayItem key={t.id} task={t} tag={t.tagId ? tagMap.get(t.tagId) : undefined} />
+            ))}
+          </SortableList>
         ))}
         {items.length === 0 && (
           <li className="py-8 text-center text-sm leading-6 text-gray-400">
@@ -44,7 +57,7 @@ export function SomedayPanel() {
 
 function SomedayItem({ task, tag }: { task: Task; tag: Tag | undefined }) {
   const { toggleDone, moveTask, openForm } = useApp();
-  const { dragRef, dragProps, isDragging } = useTaskDraggable(task.id);
+  const { dragRef, dragProps, dragStyle, isDragging } = useTaskDraggable(task.id);
   const p = paletteOf(tag, task.done);
 
   return (
@@ -52,9 +65,9 @@ function SomedayItem({ task, tag }: { task: Task; tag: Tag | undefined }) {
       ref={dragRef}
       {...dragProps}
       className={`group flex cursor-grab items-center gap-1.5 rounded-lg border px-3 py-2.5 text-sm ${
-        isDragging ? "opacity-40" : ""
+        isDragging ? "relative z-10 opacity-40" : ""
       }`}
-      style={{ background: p.bg, borderColor: p.border }}
+      style={{ background: p.bg, borderColor: p.border, ...dragStyle }}
       onDoubleClick={() => openForm({ mode: "edit", taskId: task.id })}
     >
       <Checkbox checked={task.done} onToggle={() => toggleDone(task.id)} label={`${task.title} 완료`} />

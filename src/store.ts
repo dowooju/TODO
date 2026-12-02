@@ -2,10 +2,16 @@ import { create } from "zustand";
 import { startOfMonth } from "date-fns";
 import { api } from "./api";
 import { fromKey, todayKey } from "./lib/dates";
-import type { GoogleEvent, GoogleStatus, Settings, Tag, TagInput, Task, TaskInput } from "./types";
+import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput } from "./types";
 
 /** 할 일 추가/수정 폼 상태 */
 export type FormState = { mode: "create"; date: string | null } | { mode: "edit"; taskId: string } | null;
+
+/** 기간 일정 추가/수정 창 상태 */
+export type PeriodFormState =
+  | { mode: "create"; startDate: string; endDate: string }
+  | { mode: "edit"; periodId: string }
+  | null;
 
 interface AppState {
   // ── 데이터 (Rust 가 원본, 여기는 화면용 사본) ──
@@ -13,6 +19,10 @@ interface AppState {
   tags: Tag[];
   /** 구글 캘린더 일정 (표시용) */
   googleEvents: GoogleEvent[];
+  /** 기간 일정 */
+  periods: Period[];
+  /** 날짜별 체크리스트 순서 (할 일 + 구글 일정) */
+  dayOrders: Record<string, string[]>;
   settings: Settings;
   loaded: boolean;
   error: string | null;
@@ -28,6 +38,7 @@ interface AppState {
   /** 태그 필터 (F-18) */
   tagFilter: string | null;
   form: FormState;
+  periodForm: PeriodFormState;
 
   /** 구글 연동 상태. null 이면 아직 확인 전 */
   google: GoogleStatus | null;
@@ -45,17 +56,26 @@ interface AppState {
   openDetail: (id: string | null) => void;
   setTagFilter: (tagId: string | null) => void;
   openForm: (form: FormState) => void;
+  openPeriodForm: (form: PeriodFormState) => void;
 
   createTask: (input: TaskInput) => Promise<void>;
   updateTask: (id: string, input: TaskInput) => Promise<void>;
   toggleDone: (id: string) => Promise<void>;
   moveTask: (id: string, date: string | null) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;
+  /** 같은 묶음 안의 새 순서 */
+  reorderTasks: (ids: string[]) => Promise<void>;
+  /** 그날 체크리스트(할 일 + 구글 일정)의 새 순서 */
+  setDayOrder: (date: string, ids: string[]) => Promise<void>;
+  createPeriod: (input: PeriodInput) => Promise<void>;
+  updatePeriod: (id: string, input: PeriodInput) => Promise<void>;
+  deletePeriod: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
 
   createTag: (input: TagInput) => Promise<void>;
   updateTag: (id: string, input: TagInput) => Promise<void>;
   deleteTag: (id: string) => Promise<void>;
+  reorderTags: (ids: string[]) => Promise<void>;
 }
 
 export const useApp = create<AppState>((set, get) => {
@@ -73,6 +93,8 @@ export const useApp = create<AppState>((set, get) => {
     tasks: [],
     tags: [],
     googleEvents: [],
+    periods: [],
+    dayOrders: {},
     settings: { notificationsEnabled: true },
     loaded: false,
     error: null,
@@ -83,6 +105,7 @@ export const useApp = create<AppState>((set, get) => {
     detailId: null,
     tagFilter: null,
     form: null,
+    periodForm: null,
 
     google: null,
     googleSkipped: globalThis.localStorage?.getItem("google-skip") === "1",
@@ -101,11 +124,13 @@ export const useApp = create<AppState>((set, get) => {
 
     load: async () => {
       try {
-        const [tasks, tags, settings, googleEvents] = await Promise.all([
+        const [tasks, tags, settings, googleEvents, periods, dayOrderList] = await Promise.all([
           api.listTasks(),
           api.listTags(),
           api.getSettings(),
           api.listGoogleEvents(),
+          api.listPeriods(),
+          api.listDayOrders(),
         ]);
         const { detailId, tagFilter } = get();
         set({
@@ -113,6 +138,8 @@ export const useApp = create<AppState>((set, get) => {
           tags,
           settings,
           googleEvents,
+          periods,
+          dayOrders: Object.fromEntries(dayOrderList.map((o) => [o.date, o.ids])),
           loaded: true,
           // 지워진 항목/태그를 가리키고 있으면 닫는다 (예: 구글 캘린더에서 삭제됨)
           detailId: detailId && tasks.some((t) => t.id === detailId) ? detailId : null,
@@ -137,6 +164,7 @@ export const useApp = create<AppState>((set, get) => {
     openDetail: (id) => set({ detailId: id }),
     setTagFilter: (tagId) => set({ tagFilter: tagId }),
     openForm: (form) => set({ form }),
+    openPeriodForm: (periodForm) => set({ periodForm }),
 
     createTask: (input) => mutate(() => api.createTask(input)),
     updateTask: (id, input) => mutate(() => api.updateTask(id, input)),
@@ -157,11 +185,43 @@ export const useApp = create<AppState>((set, get) => {
       set((s) => ({ detailId: s.detailId === id ? null : s.detailId }));
       return mutate(() => api.deleteTask(id));
     },
+    reorderTasks: (ids) => {
+      // 끌어 놓자마자 순서가 바뀌어 보이도록 먼저 화면을 바꾼다
+      set((s) => {
+        const byId = new Map(s.tasks.map((t) => [t.id, t]));
+        const orders = ids.map((id) => byId.get(id)?.sortOrder ?? 0).sort((a, b) => a - b);
+        const next = new Map(ids.map((id, i) => [id, orders[i]]));
+        return {
+          tasks: s.tasks
+            .map((t) => (next.has(t.id) ? { ...t, sortOrder: next.get(t.id)! } : t))
+            .sort((a, b) => a.sortOrder - b.sortOrder),
+        };
+      });
+      return mutate(() => api.reorderTasks(ids));
+    },
+    setDayOrder: (date, ids) => {
+      set((s) => ({ dayOrders: { ...s.dayOrders, [date]: ids } }));
+      return mutate(() => api.setDayOrder(date, ids));
+    },
+    createPeriod: (input) => mutate(() => api.createPeriod(input)),
+    updatePeriod: (id, input) => mutate(() => api.updatePeriod(id, input)),
+    deletePeriod: (id) => mutate(() => api.deletePeriod(id)),
     saveSettings: (settings) => mutate(() => api.saveSettings(settings)),
 
     createTag: (input) => mutate(() => api.createTag(input)),
     updateTag: (id, input) => mutate(() => api.updateTag(id, input)),
     deleteTag: (id) => mutate(() => api.deleteTag(id)),
+    reorderTags: (ids) => {
+      set((s) => {
+        const rank = new Map(ids.map((id, i) => [id, i + 1]));
+        return {
+          tags: s.tags
+            .map((t) => (rank.has(t.id) ? { ...t, sortOrder: rank.get(t.id)! } : t))
+            .sort((a, b) => a.sortOrder - b.sortOrder),
+        };
+      });
+      return mutate(() => api.reorderTags(ids));
+    },
   };
 });
 
@@ -195,4 +255,43 @@ export function somedayTasks(tasks: Task[], tags: Tag[]): Task[] {
   const order = new Map(tags.map((t, i) => [t.id, i]));
   const rank = (t: Task) => (t.tagId != null && order.has(t.tagId) ? order.get(t.tagId)! : tags.length);
   return tasks.filter((t) => !t.date).sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+}
+
+/** 그 날짜에 걸친 기간 일정 */
+export function periodsOn(periods: Period[], dateKey: string): Period[] {
+  return periods.filter((p) => p.startDate <= dateKey && dateKey <= p.endDate);
+}
+
+// ── 날짜별 체크리스트 (할 일 + 구글 일정) ──
+
+export type DayItem = { kind: "task"; id: string; task: Task } | { kind: "event"; id: string; event: GoogleEvent };
+
+/** 체크리스트·드래그에서 쓰는 구글 일정 ID (할 일 ID 와 겹치지 않게) */
+export const gcalId = (eventId: string) => `gcal:${eventId}`;
+
+/**
+ * 그날 보여줄 순서. 사용자가 정한 순서(order)가 있으면 그대로,
+ * 순서를 정한 뒤 새로 생긴 항목은 기본 순서(구글 일정 → 할 일)대로 뒤에 붙는다.
+ */
+export function dayItems(tasks: Task[], events: GoogleEvent[], order: string[] | undefined): DayItem[] {
+  const items: DayItem[] = [
+    ...events.map((e) => ({ kind: "event" as const, id: gcalId(e.id), event: e })),
+    ...tasks.map((t) => ({ kind: "task" as const, id: t.id, task: t })),
+  ];
+  if (!order?.length) return items;
+  const pos = new Map(order.map((id, i) => [id, i]));
+  const rank = (id: string, i: number) => pos.get(id) ?? order.length + i;
+  return items
+    .map((item, i) => ({ item, r: rank(item.id, i) }))
+    .sort((a, b) => a.r - b.r)
+    .map((x) => x.item);
+}
+
+/** 그날 전체(필터 없이) 순서 ID 목록 */
+export function fullDayOrder(date: string, s: Pick<AppState, "tasks" | "googleEvents" | "dayOrders">): string[] {
+  return dayItems(
+    s.tasks.filter((t) => t.date === date),
+    googleEventsOn(s.googleEvents, date),
+    s.dayOrders[date],
+  ).map((x) => x.id);
 }

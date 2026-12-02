@@ -2,7 +2,7 @@
  * 브라우저 전용 mock 백엔드. Rust 쪽 repo.rs 와 같은 규칙을 흉내 낸다.
  * 실제 앱(Tauri)에서는 쓰이지 않는다.
  */
-import type { GoogleEvent, GoogleStatus, Settings, Tag, Task, TaskInput } from "../types";
+import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Settings, Tag, Task, TaskInput } from "../types";
 
 interface MockData {
   tasks: Task[];
@@ -11,6 +11,8 @@ interface MockData {
   autostart?: boolean;
   google?: GoogleStatus;
   googleEvents?: GoogleEvent[];
+  periods?: Period[];
+  dayOrders?: Record<string, string[]>;
 }
 
 const STORAGE_KEY = "todo-calendar-mock";
@@ -71,6 +73,20 @@ function getTask(id: string): Task {
   return t;
 }
 
+function normalizePeriod(input: PeriodInput) {
+  const title = input.title.trim();
+  if (!title) throw "제목을 입력해 주세요.";
+  const [startDate, endDate] =
+    input.startDate <= input.endDate ? [input.startDate, input.endDate] : [input.endDate, input.startDate];
+  return { title, startDate, endDate, tagId: input.tagId || null };
+}
+
+function getPeriod(id: string): Period {
+  const p = (data.periods ??= []).find((x) => x.id === id);
+  if (!p) throw `항목을 찾을 수 없습니다: 기간 일정 ${id}`;
+  return p;
+}
+
 type Handler = (args: Record<string, any>) => unknown;
 
 const handlers: Record<string, Handler> = {
@@ -97,6 +113,35 @@ const handlers: Record<string, Handler> = {
   delete_task: ({ id }) => {
     data.tasks = data.tasks.filter((t) => t.id !== id);
   },
+  reorder_tasks: ({ ids }) => {
+    const group = (ids as string[]).map(getTask);
+    const orders = group.map((t) => t.sortOrder).sort((a, b) => a - b);
+    group.forEach((t, i) => (t.sortOrder = orders[i]));
+  },
+  list_day_orders: () => Object.entries(data.dayOrders ?? {}).map(([date, ids]) => ({ date, ids })),
+  set_day_order: ({ date, ids }) => {
+    (data.dayOrders ??= {})[date] = [...new Set(ids as string[])];
+  },
+  list_periods: () =>
+    [...(data.periods ?? [])].sort(
+      (a, b) => a.startDate.localeCompare(b.startDate) || b.endDate.localeCompare(a.endDate),
+    ),
+  create_period: ({ input }) => {
+    const ts = now();
+    const period: Period = { id: uuid(), ...normalizePeriod(input), createdAt: ts, updatedAt: ts };
+    (data.periods ??= []).push(period);
+    return period;
+  },
+  update_period: ({ id, input }) => Object.assign(getPeriod(id), normalizePeriod(input), { updatedAt: now() }),
+  delete_period: ({ id }) => {
+    data.periods = (data.periods ?? []).filter((p) => p.id !== id);
+  },
+  reorder_tags: ({ ids }) => {
+    (ids as string[]).forEach((id, i) => {
+      const tag = data.tags.find((t) => t.id === id);
+      if (tag) tag.sortOrder = i + 1;
+    });
+  },
   list_tags: () => [...data.tags].sort((a, b) => a.sortOrder - b.sortOrder),
   create_tag: ({ input }) => {
     if (!input.name.trim()) throw "태그 이름을 입력해 주세요.";
@@ -119,6 +164,9 @@ const handlers: Record<string, Handler> = {
     data.tasks.forEach((t) => {
       if (t.tagId === id) t.tagId = null;
     });
+    data.periods?.forEach((p) => {
+      if (p.tagId === id) p.tagId = null;
+    });
   },
   get_settings: () => data.settings,
   save_settings: ({ settings }) => (data.settings = settings),
@@ -132,7 +180,7 @@ const handlers: Record<string, Handler> = {
   list_google_events: () => data.googleEvents ?? [],
 };
 
-const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events"]);
+const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events", "list_periods", "list_day_orders"]);
 
 export const mockBackend = {
   async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {

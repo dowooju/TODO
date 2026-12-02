@@ -93,7 +93,32 @@ CREATE TABLE google_events (
 CREATE INDEX idx_google_events_start ON google_events(start_date);
 "#;
 
-const MIGRATIONS: &[&str] = &[V1_CORE, V2_NOTIFICATIONS, V3_GOOGLE_SYNC, V4_GOOGLE_EVENTS];
+/// v5: 기간 일정 — 월간 달력에 날짜 밑으로 선을 그어 표시하는 여러 날짜 일정 (앱 안에서만 쓴다)
+const V5_PERIODS: &str = r#"
+CREATE TABLE periods (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    start_date  TEXT NOT NULL,   -- YYYY-MM-DD
+    end_date    TEXT NOT NULL,   -- YYYY-MM-DD, 이 날짜까지 포함
+    tag_id      TEXT REFERENCES tags(id) ON DELETE SET NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX idx_periods_start ON periods(start_date);
+"#;
+
+/// v6: 날짜별 체크리스트 순서. 할 일과 구글 캘린더 일정을 섞어서 순서를 정할 수 있게 한다.
+/// 구글 일정 캐시는 동기화 때마다 통째로 바뀌므로 순서는 일정 ID 로 따로 기억한다.
+const V6_DAY_ORDER: &str = r#"
+CREATE TABLE day_order (
+    date      TEXT NOT NULL,      -- YYYY-MM-DD
+    item_id   TEXT NOT NULL,      -- 할 일 ID 또는 "gcal:" + 구글 일정 ID
+    position  INTEGER NOT NULL,
+    PRIMARY KEY (date, item_id)
+);
+"#;
+
+const MIGRATIONS: &[&str] = &[V1_CORE, V2_NOTIFICATIONS, V3_GOOGLE_SYNC, V4_GOOGLE_EVENTS, V5_PERIODS, V6_DAY_ORDER];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들
 #[derive(Clone)]

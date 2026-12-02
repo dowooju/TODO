@@ -27,6 +27,7 @@ beforeEach(() => {
     detailId: null,
     tagFilter: null,
     form: null,
+    periodForm: null,
     selectedDate: todayKey(),
     googleSkipped: true,
   });
@@ -102,6 +103,71 @@ describe("App", () => {
 
     expect(await screen.findByRole("button", { name: new RegExp(`${todayKey()} 할 일 1개`) })).toBeInTheDocument();
     expect(within(panel).queryByText("동생이랑 게임하기")).not.toBeInTheDocument();
+  });
+});
+
+describe("기간 일정", () => {
+  it("범위를 고르면 제목을 적어 추가하고, 달력에 끝나는 날 제목이 보인다", async () => {
+    mockBackend.reset();
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("region", { name: "월간 달력" });
+
+    // 끌기를 마치면 이 상태로 창이 열린다
+    useApp.getState().openPeriodForm({ mode: "create", startDate: `${ym}-10`, endDate: `${ym}-13` });
+    await user.type(await screen.findByLabelText(/제목/), "연주 휴가");
+    await user.click(screen.getByRole("button", { name: "추가" }));
+
+    const label = await screen.findByRole("button", { name: /기간 일정 연주 휴가/ });
+    expect(label).toHaveAccessibleName(`기간 일정 연주 휴가 ${now.getMonth() + 1}/10 ~ ${now.getMonth() + 1}/13`);
+
+    // 제목을 누르면 수정 창이 열리고 지울 수 있다
+    await user.click(label);
+    await user.click(await screen.findByRole("button", { name: "삭제" }));
+    await user.click(screen.getByRole("button", { name: "삭제" }));
+    expect(screen.queryByRole("button", { name: /기간 일정 연주 휴가/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("순서 바꾸기", () => {
+  it("같은 날짜 안에서 순서를 바꿔도 다른 날 할 일 순서는 그대로다", async () => {
+    mockBackend.reset({
+      tasks: [task("a", 1, { date: "2026-12-01" }), task("x", 2, { date: "2026-12-02" }), task("b", 3, { date: "2026-12-01" })],
+    });
+    await useApp.getState().load();
+    await useApp.getState().reorderTasks(["b", "a"]);
+    expect(useApp.getState().tasks.map((t) => t.id)).toEqual(["b", "x", "a"]);
+  });
+
+  it("구글 일정도 할 일 사이로 순서를 옮길 수 있고, 월간 칸에도 같은 순서로 보인다", async () => {
+    const today = todayKey();
+    mockBackend.reset({
+      tasks: [task("토익", 1, { date: today }), task("헬스", 2, { date: today })],
+      googleEvents: [
+        { id: "g1", summary: "민지 만나기", startDate: today, endDate: today, startTime: "18:00", endTime: null, htmlLink: null },
+      ],
+    });
+    await useApp.getState().load();
+    // 기본은 구글 일정이 먼저
+    await useApp.getState().setDayOrder(today, ["토익", "gcal:g1", "헬스"]);
+    render(<App />);
+
+    const cell = await screen.findByRole("button", { name: new RegExp(`${today} 할 일 2개, 구글 일정 1개`) });
+    const lines = within(cell).getAllByTitle(/./).map((el) => el.getAttribute("title"));
+    expect(lines).toEqual(["토익", "18:00 민지 만나기 (구글 캘린더)", "헬스"]);
+  });
+
+  it("태그 순서를 바꾸면 언젠가 할 일 묶음 순서도 바뀐다", async () => {
+    mockBackend.reset({ tasks: [task("공부1", 1, { tagId: "tag-study" }), task("생활1", 2, { tagId: "tag-life" })] });
+    await useApp.getState().load();
+    const ids = useApp.getState().tags.map((t) => t.id);
+    await useApp.getState().reorderTags([ids[1], ids[0], ...ids.slice(2)]);
+    render(<App />);
+    const panel = await screen.findByRole("complementary", { name: "언젠가 할 일" });
+    const titles = within(panel).getAllByRole("checkbox").map((el) => el.getAttribute("aria-label"));
+    expect(titles).toEqual(["생활1 완료", "공부1 완료"]);
   });
 });
 

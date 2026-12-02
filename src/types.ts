@@ -47,6 +47,31 @@ export interface GoogleEvent {
   htmlLink: string | null;
 }
 
+/** 어떤 날짜의 체크리스트 순서 (할 일 ID / "gcal:" + 구글 일정 ID) */
+export interface DayOrder {
+  date: string;
+  ids: string[];
+}
+
+/** 기간 일정: 월간 달력에서 날짜 밑에 선을 그어 표시하는 여러 날짜 일정 */
+export interface Period {
+  id: string;
+  title: string;
+  startDate: string;
+  /** 이 날짜까지 포함 */
+  endDate: string;
+  tagId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PeriodInput {
+  title: string;
+  startDate: string;
+  endDate: string;
+  tagId: string | null;
+}
+
 export interface GoogleStatus {
   /** OAuth 클라이언트 ID 가 들어간 채로 빌드됐는지 */
   configured: boolean;

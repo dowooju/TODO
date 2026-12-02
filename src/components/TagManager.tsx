@@ -1,12 +1,21 @@
+import { DndContext, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useState } from "react";
 import { PALETTE, TAG_COLORS } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { Tag, TagColor } from "../types";
 import { Modal, btnPrimary } from "./common";
 
-/** 태그 만들기 / 이름·색 바꾸기 / 지우기 (F-15) */
+/** 태그 만들기 / 이름·색 바꾸기 / 지우기 (F-15) / 순서 바꾸기 (언젠가 할 일 묶음 순서) */
 export function TagManager({ onClose }: { onClose: () => void }) {
-  const { tags, tasks, createTag } = useApp();
+  const { tags, tasks, createTag, reorderTags } = useApp();
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const ids = tags.map((t) => t.id);
+    reorderTags(arrayMove(ids, ids.indexOf(String(active.id)), ids.indexOf(String(over.id))));
+  };
   const [name, setName] = useState("");
   const [color, setColor] = useState<TagColor>("pink");
 
@@ -18,11 +27,15 @@ export function TagManager({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal title="태그 관리" onClose={onClose}>
-      <ul className="max-h-72 space-y-2 overflow-y-auto">
-        {tags.map((t) => (
-          <TagRow key={t.id} tag={t} count={tasks.filter((x) => x.tagId === t.id).length} />
-        ))}
-      </ul>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={tags.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+          <ul className="max-h-72 space-y-2 overflow-x-hidden overflow-y-auto">
+            {tags.map((t) => (
+              <TagRow key={t.id} tag={t} count={tasks.filter((x) => x.tagId === t.id).length} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
 
       <div className="mt-5 border-t border-gray-100 pt-4">
         <p className="mb-2 text-xs font-semibold text-gray-500">새 태그</p>
@@ -52,6 +65,9 @@ function TagRow({ tag, count }: { tag: Tag; count: number }) {
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const p = PALETTE[tag.color];
+  const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({
+    id: tag.id,
+  });
 
   const saveName = () => {
     if (name.trim() && name.trim() !== tag.name) updateTag(tag.id, { name, color: tag.color });
@@ -59,8 +75,23 @@ function TagRow({ tag, count }: { tag: Tag; count: number }) {
   };
 
   return (
-    <li className="rounded-lg border px-3 py-2" style={{ background: p.bg, borderColor: p.border }}>
+    <li
+      ref={setNodeRef}
+      className={`rounded-lg border px-3 py-2 ${isDragging ? "relative z-10 shadow-lg" : ""}`}
+      style={{ background: p.bg, borderColor: p.border, transform: CSS.Translate.toString(transform), transition }}
+    >
       <div className="flex items-center gap-2">
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          {...listeners}
+          {...attributes}
+          aria-label={`${tag.name} 순서 바꾸기`}
+          title="끌어서 순서 바꾸기"
+          className="-ml-1 cursor-grab touch-none px-0.5 text-gray-400 hover:text-gray-700 active:cursor-grabbing"
+        >
+          ⠿
+        </button>
         <button
           type="button"
           aria-label={`${tag.name} 색 바꾸기`}
@@ -78,7 +109,6 @@ function TagRow({ tag, count }: { tag: Tag; count: number }) {
           onBlur={saveName}
           onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && (e.target as HTMLInputElement).blur()}
         />
-        <span className="text-xs text-gray-500">{count}개</span>
         {confirming ? (
           <span className="flex gap-1 text-xs">
             <button type="button" className="font-semibold text-red-500" onClick={() => deleteTag(tag.id)}>

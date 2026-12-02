@@ -60,6 +60,37 @@ pub struct GoogleEvent {
     pub html_link: Option<String>,
 }
 
+/// 어떤 날짜의 체크리스트 순서 (할 일 ID / "gcal:" + 구글 일정 ID)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DayOrder {
+    pub date: String,
+    pub ids: Vec<String>,
+}
+
+/// 기간 일정: 월간 달력에서 날짜 밑에 선으로 표시하는 여러 날짜 일정
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Period {
+    pub id: String,
+    pub title: String,
+    pub start_date: String,
+    /// 이 날짜까지 포함
+    pub end_date: String,
+    pub tag_id: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodInput {
+    pub title: String,
+    pub start_date: String,
+    pub end_date: String,
+    pub tag_id: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {

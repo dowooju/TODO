@@ -2,10 +2,11 @@ import { addDays } from "date-fns";
 import { useEffect, useMemo, useRef } from "react";
 import { WEEKDAY_NAMES, dayLabel, fromKey, toKey, todayKey, weekDays } from "../lib/dates";
 import { paletteOf } from "../lib/tagColors";
-import { filterByTag, googleEventsOn, useApp } from "../store";
-import type { Tag, Task } from "../types";
+import { dayItems, filterByTag, googleEventsOn, periodsOn, useApp } from "../store";
+import type { Period, Tag, Task } from "../types";
 import { Checkbox, TagLabel, addButton } from "./common";
-import { useDateDroppable, useTaskDraggable, useWeekShiftDroppable } from "./dnd";
+import { SortableList, useDateDroppable, useTaskDraggable, useWeekShiftDroppable } from "./dnd";
+import { periodInk, periodRange } from "./PeriodLines";
 import { GoogleEventItem } from "./GoogleEvents";
 
 /** ② 날짜 선택 시 — 주간 바 + 해당 날짜 체크리스트 (F-5) */
@@ -123,7 +124,11 @@ function WeekDay({
 }
 
 function DayChecklist() {
-  const { selectedDate, tasks, tags, tagFilter, detailId, openForm, googleEvents } = useApp();
+  const { selectedDate, tasks, tags, tagFilter, detailId, openForm, googleEvents, periods, dayOrders } = useApp();
+  const dayPeriods = useMemo(
+    () => periodsOn(tagFilter ? periods.filter((p) => p.tagId === tagFilter) : periods, selectedDate),
+    [periods, selectedDate, tagFilter],
+  );
   const events = useMemo(
     () => (tagFilter ? [] : googleEventsOn(googleEvents, selectedDate)),
     [googleEvents, selectedDate, tagFilter],
@@ -133,18 +138,31 @@ function DayChecklist() {
     [tasks, tagFilter, selectedDate],
   );
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+  // 할 일과 구글 일정을 한 목록으로, 사용자가 정한 순서대로
+  const list = useMemo(() => dayItems(items, events, dayOrders[selectedDate]), [items, events, dayOrders, selectedDate]);
 
   return (
     <div className="mt-5 flex min-h-0 flex-1 flex-col">
-      <h2 className="mb-3 font-bold">{dayLabel(selectedDate)} 체크리스트</h2>
+      <div className="mb-3 flex min-w-0 items-center gap-4">
+        <h2 className="shrink-0 font-bold">{dayLabel(selectedDate)} 체크리스트</h2>
+        <PeriodStrip periods={dayPeriods} tagMap={tagMap} />
+      </div>
       <ul className="-mr-1 flex-1 space-y-2.5 overflow-y-auto pr-1 pb-1">
-        {/* 구글 캘린더 일정도 할 일과 같은 카드 모양으로 함께 보여준다 (읽기 전용) */}
-        {events.map((e) => (
-          <GoogleEventItem key={e.id} event={e} />
-        ))}
-        {items.map((t) => (
-          <ChecklistItem key={t.id} task={t} tag={t.tagId ? tagMap.get(t.tagId) : undefined} selected={t.id === detailId} />
-        ))}
+        {/* 할 일과 구글 캘린더 일정을 끌어서 다른 항목 위에 놓으면 순서가 바뀐다 */}
+        <SortableList ids={list.map((x) => x.id)}>
+          {list.map((x) =>
+            x.kind === "event" ? (
+              <GoogleEventItem key={x.id} event={x.event} date={selectedDate} />
+            ) : (
+              <ChecklistItem
+                key={x.id}
+                task={x.task}
+                tag={x.task.tagId ? tagMap.get(x.task.tagId) : undefined}
+                selected={x.id === detailId}
+              />
+            ),
+          )}
+        </SortableList>
         {items.length === 0 && events.length === 0 && (
           <li className="py-10 text-center text-sm text-gray-400">
             이 날의 할 일이 없어요.
@@ -162,11 +180,11 @@ function DayChecklist() {
 
 function ChecklistItem({ task, tag, selected }: { task: Task; tag: Tag | undefined; selected: boolean }) {
   const { toggleDone, openDetail, openForm } = useApp();
-  const { dragRef, dragProps, isDragging } = useTaskDraggable(task.id);
+  const { dragRef, dragProps, dragStyle, isDragging } = useTaskDraggable(task.id, task.date);
   const p = paletteOf(tag, task.done);
 
   return (
-    <li ref={dragRef} {...dragProps} className={isDragging ? "opacity-40" : ""}>
+    <li ref={dragRef} {...dragProps} style={dragStyle} className={isDragging ? "relative z-10 opacity-40" : ""}>
       <div
         role="button"
         tabIndex={0}
@@ -199,4 +217,42 @@ function ChecklistItem({ task, tag, selected }: { task: Task; tag: Tag | undefin
       </div>
     </li>
   );
+}
+
+/**
+ * 그날에 걸친 기간 일정. 체크리스트 항목과 따로, 제목 옆에 색을 꽉 채운 동그란 라벨(흰 글씨)로 보여준다.
+ * 칸이 모자라면 끝을 흐리게 자른다. 누르면 수정.
+ */
+function PeriodStrip({ periods, tagMap }: { periods: Period[]; tagMap: Map<string, Tag> }) {
+  const { openPeriodForm } = useApp();
+  if (periods.length === 0) return null;
+  return (
+    <div
+      className="relative flex min-w-0 flex-1 gap-3 overflow-hidden whitespace-nowrap"
+      aria-label="기간 일정"
+      title={periods.map((p) => `${p.title} (${periodRange(p)})`).join("\n")}
+    >
+      {periods.map((p) => {
+        const ink = periodInk(p.tagId ? tagMap.get(p.tagId) : undefined);
+        return (
+          <button
+            key={p.id}
+            type="button"
+            aria-label={`기간 일정 ${p.title} ${periodRange(p)}`}
+            onClick={() => openPeriodForm({ mode: "edit", periodId: p.id })}
+            className="shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold text-white hover:opacity-80"
+            style={{ background: ink }}
+          >
+            {p.title}
+          </button>
+        );
+      })}
+      <FadeEdge />
+    </div>
+  );
+}
+
+/** 넘치는 기간 일정 줄의 오른쪽 끝을 흐리게 (줄 맨 끝에 겹쳐 놓는 그라데이션) */
+function FadeEdge() {
+  return <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-r from-transparent to-white" />;
 }

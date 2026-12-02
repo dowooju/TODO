@@ -6,7 +6,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { GoogleEvent, GoogleStatus, Settings, Tag, TagInput, Task, TaskInput } from "../types";
+import type { DayOrder, GoogleEvent, GoogleStatus, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput } from "../types";
 import { mockBackend } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -22,6 +22,14 @@ export const api = {
   setTaskDone: (id: string, done: boolean) => call<Task>("set_task_done", { id, done }),
   setTaskDate: (id: string, date: string | null) => call<Task>("set_task_date", { id, date }),
   deleteTask: (id: string) => call<void>("delete_task", { id }),
+  reorderTasks: (ids: string[]) => call<void>("reorder_tasks", { ids }),
+  listDayOrders: () => call<DayOrder[]>("list_day_orders"),
+  setDayOrder: (date: string, ids: string[]) => call<void>("set_day_order", { date, ids }),
+
+  listPeriods: () => call<Period[]>("list_periods"),
+  createPeriod: (input: PeriodInput) => call<Period>("create_period", { input }),
+  updatePeriod: (id: string, input: PeriodInput) => call<Period>("update_period", { id, input }),
+  deletePeriod: (id: string) => call<void>("delete_period", { id }),
 
   listGoogleEvents: () => call<GoogleEvent[]>("list_google_events"),
 
@@ -29,6 +37,7 @@ export const api = {
   createTag: (input: TagInput) => call<Tag>("create_tag", { input }),
   updateTag: (id: string, input: TagInput) => call<Tag>("update_tag", { id, input }),
   deleteTag: (id: string) => call<void>("delete_tag", { id }),
+  reorderTags: (ids: string[]) => call<void>("reorder_tags", { ids }),
 
   getSettings: () => call<Settings>("get_settings"),
   saveSettings: (settings: Settings) => call<Settings>("save_settings", { settings }),
