@@ -47,6 +47,8 @@ interface AppState {
   // ── 화면 상태 ──
   /** 상단 탭: 내 달력 / 업무 방 (F-32) */
   tab: "calendar" | "work";
+  /** 업무 방에서 열어 둔 프로젝트 상세. null 이면 대시보드 */
+  openProjectId: string | null;
   view: "month" | "week";
   /** 월간 달력에 보이는 달 (1일) */
   month: Date;
@@ -75,6 +77,7 @@ interface AppState {
   /** "내 달력" 탭을 눌렀을 때 (F-32a) */
   pressCalendarTab: () => void;
   openWork: () => void;
+  openProject: (id: string | null) => void;
   openDay: (dateKey: string) => void;
   openDetail: (id: string | null) => void;
   setTagFilter: (tagId: string | null) => void;
@@ -129,6 +132,7 @@ export const useApp = create<AppState>((set, get) => {
     error: null,
 
     tab: "calendar",
+    openProjectId: null,
     view: "month",
     month: startOfMonth(new Date()),
     selectedDate: todayKey(),
@@ -164,7 +168,7 @@ export const useApp = create<AppState>((set, get) => {
           api.listDayOrders(),
           api.listProjects(),
         ]);
-        const { detailId, tagFilter } = get();
+        const { detailId, tagFilter, openProjectId } = get();
         set({
           tasks,
           tags,
@@ -177,6 +181,7 @@ export const useApp = create<AppState>((set, get) => {
           // 지워진 항목/태그를 가리키고 있으면 닫는다 (예: 구글 캘린더에서 삭제됨)
           detailId: detailId && tasks.some((t) => t.id === detailId) ? detailId : null,
           tagFilter: tagFilter && tags.some((t) => t.id === tagFilter) ? tagFilter : null,
+          openProjectId: openProjectId && projects.some((p) => p.id === openProjectId) ? openProjectId : null,
         });
       } catch (e) {
         get().showError(e);
@@ -195,7 +200,9 @@ export const useApp = create<AppState>((set, get) => {
         }
         return { tab: "calendar", view: "month", month: startOfMonth(new Date()), selectedDate: todayKey(), detailId: null };
       }),
-    openWork: () => set({ tab: "work", detailId: null }),
+    // 업무 방 탭을 누르면 언제나 대시보드부터 보여준다
+    openWork: () => set({ tab: "work", openProjectId: null, detailId: null }),
+    openProject: (id) => set({ tab: "work", openProjectId: id }),
     openDay: (dateKey) =>
       set((s) => ({
         tab: "calendar",

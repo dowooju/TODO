@@ -10,6 +10,7 @@ beforeEach(() => {
   mockBackend.reset();
   useApp.setState({
     tab: "calendar",
+    openProjectId: null,
     view: "month",
     detailId: null,
     tagFilter: null,
@@ -48,5 +49,51 @@ describe("업무 방", () => {
     const user = await openWorkRoom();
     await user.click(screen.getByRole("button", { name: "+ 프로젝트 추가" }));
     expect(within(screen.getByRole("dialog")).getByRole("button", { name: "추가" })).toBeDisabled();
+  });
+
+  it("카드를 누르면 상세가 열리고, 돌아가기·업무 방 탭으로 대시보드에 돌아온다", async () => {
+    mockBackend.reset({
+      projects: [
+        {
+          id: "p1",
+          name: "Ceph 프로젝트",
+          tagId: "tag-job",
+          goal: "클러스터 구축",
+          status: "active",
+          deadline: "2027-01-31",
+          sortOrder: 1,
+          completedAt: null,
+          createdAt: "",
+          updatedAt: "",
+        },
+      ],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 프로젝트 열기" }));
+    const detail = screen.getByRole("region", { name: "Ceph 프로젝트 상세" });
+    expect(within(detail).getByText("마감일 2027-01-31 (일)")).toBeInTheDocument();
+    expect(within(detail).getByRole("region", { name: "하위 할 일" })).toBeInTheDocument();
+
+    await user.click(within(detail).getByRole("button", { name: "업무 방으로 돌아가기" }));
+    expect(screen.getByRole("list", { name: "프로젝트 목록" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ceph 프로젝트 열기" }));
+    await user.click(screen.getByRole("tab", { name: "업무 방" }));
+    expect(screen.getByRole("list", { name: "프로젝트 목록" })).toBeInTheDocument();
+  });
+
+  it("상세에서 프로젝트를 지우면 대시보드로 돌아간다 (F-38)", async () => {
+    mockBackend.reset({
+      projects: [
+        { id: "p1", name: "A", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "A 열기" }));
+    await user.click(screen.getByRole("button", { name: "수정" }));
+    const dialog = screen.getByRole("dialog", { name: "프로젝트 수정" });
+    await user.click(within(dialog).getByRole("button", { name: "삭제" }));
+    await user.click(within(dialog).getByRole("button", { name: "삭제" }));
+    expect(await screen.findByText(/첫 프로젝트를 만들어 보세요/)).toBeInTheDocument();
   });
 });

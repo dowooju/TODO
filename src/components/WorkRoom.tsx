@@ -1,13 +1,15 @@
 import { paletteOf } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { Project } from "../types";
+import { ProjectDetail } from "./ProjectDetail";
 
 /**
  * ④ 업무 방 — 프로젝트 대시보드.
  * 지금은 단순한 카드 목록이다. 크기를 바꿀 수 있는 위젯 격자는 feat/version2-dashboard 에서 만든다.
  */
 export function WorkRoom() {
-  const { projects, openProjectForm } = useApp();
+  const { projects, openProjectId, openProjectForm } = useApp();
+  if (openProjectId) return <ProjectDetail projectId={openProjectId} />;
 
   return (
     <section aria-label="업무 방" className="flex h-full flex-col">
@@ -41,14 +43,15 @@ export function WorkRoom() {
 }
 
 function ProjectCard({ project }: { project: Project }) {
-  const { tags, openProjectForm } = useApp();
+  const { tags, openProject } = useApp();
   const tag = tags.find((t) => t.id === project.tagId);
   const palette = paletteOf(tag);
 
   return (
     <button
       type="button"
-      onClick={() => openProjectForm({ mode: "edit", projectId: project.id })}
+      aria-label={`${project.name} 열기`}
+      onClick={() => openProject(project.id)}
       className="flex h-36 w-full flex-col rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md"
       style={{ background: palette.bg, borderColor: palette.border }}
     >
