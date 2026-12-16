@@ -6,7 +6,20 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DayOrder, GoogleEvent, GoogleStatus, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput } from "../types";
+import type {
+  DayOrder,
+  GoogleEvent,
+  GoogleStatus,
+  Period,
+  PeriodInput,
+  Project,
+  ProjectInput,
+  Settings,
+  Tag,
+  TagInput,
+  Task,
+  TaskInput,
+} from "../types";
 import { mockBackend } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -30,6 +43,11 @@ export const api = {
   createPeriod: (input: PeriodInput) => call<Period>("create_period", { input }),
   updatePeriod: (id: string, input: PeriodInput) => call<Period>("update_period", { id, input }),
   deletePeriod: (id: string) => call<void>("delete_period", { id }),
+
+  listProjects: () => call<Project[]>("list_projects"),
+  createProject: (input: ProjectInput) => call<Project>("create_project", { input }),
+  updateProject: (id: string, input: ProjectInput) => call<Project>("update_project", { id, input }),
+  deleteProject: (id: string) => call<void>("delete_project", { id }),
 
   listGoogleEvents: () => call<GoogleEvent[]>("list_google_events"),
 

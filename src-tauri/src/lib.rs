@@ -4,6 +4,7 @@ mod error;
 mod google;
 mod models;
 mod notifier;
+mod projects;
 mod repo;
 mod sync;
 mod tray;
@@ -76,6 +77,10 @@ pub fn run() {
             commands::create_period,
             commands::update_period,
             commands::delete_period,
+            commands::list_projects,
+            commands::create_project,
+            commands::update_project,
+            commands::delete_project,
             commands::list_google_events,
             commands::list_tags,
             commands::create_tag,

@@ -7,7 +7,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::models::{DayOrder, GoogleEvent, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput};
+use crate::models::{
+    DayOrder, GoogleEvent, Period, PeriodInput, Project, ProjectInput, Settings, Tag, TagInput, Task, TaskInput,
+};
+use crate::projects;
 use crate::repo;
 use crate::sync::{outbox, SyncHandle};
 
@@ -140,6 +143,34 @@ pub fn update_period(app: AppHandle, db: State<'_, Db>, id: String, input: Perio
 #[tauri::command]
 pub fn delete_period(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
     repo::delete_period(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+// ───────────────────────── 업무 방 ─────────────────────────
+
+#[tauri::command]
+pub fn list_projects(db: State<'_, Db>) -> AppResult<Vec<Project>> {
+    projects::list_projects(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_project(app: AppHandle, db: State<'_, Db>, input: ProjectInput) -> AppResult<Project> {
+    let p = projects::create_project(&db.conn(), input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn update_project(app: AppHandle, db: State<'_, Db>, id: String, input: ProjectInput) -> AppResult<Project> {
+    let p = projects::update_project(&db.conn(), &id, input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn delete_project(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    projects::delete_project(&db.conn(), &id)?;
     notify_changed(&app);
     Ok(())
 }

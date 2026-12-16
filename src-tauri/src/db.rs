@@ -118,7 +118,24 @@ CREATE TABLE day_order (
 );
 "#;
 
-const MIGRATIONS: &[&str] = &[V1_CORE, V2_NOTIFICATIONS, V3_GOOGLE_SYNC, V4_GOOGLE_EVENTS, V5_PERIODS, V6_DAY_ORDER];
+/// v7: 업무 방 프로젝트 (F-34~F-37). 상태는 active(진행 중) / paused(보류) / done(완료, 보관함)
+const V7_PROJECTS: &str = r#"
+CREATE TABLE projects (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    tag_id        TEXT REFERENCES tags(id) ON DELETE SET NULL,
+    goal          TEXT NOT NULL DEFAULT '',   -- 한 줄 목표
+    status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
+    deadline      TEXT,                       -- YYYY-MM-DD, 선택
+    sort_order    INTEGER NOT NULL,           -- 만든 순서
+    completed_at  TEXT,                       -- 완료한 시각 (보관함 정렬용)
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+"#;
+
+const MIGRATIONS: &[&str] =
+    &[V1_CORE, V2_NOTIFICATIONS, V3_GOOGLE_SYNC, V4_GOOGLE_EVENTS, V5_PERIODS, V6_DAY_ORDER, V7_PROJECTS];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들
 #[derive(Clone)]
