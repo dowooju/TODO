@@ -140,8 +140,10 @@ function TaskRow({ task, isNext }: { task: ProjectTask; isNext: boolean }) {
       ) : (
         <button
           type="button"
-          title="눌러서 제목 고치기"
-          onClick={() => setEditing(true)}
+          title="더블 클릭해서 제목 고치기"
+          onDoubleClick={() => setEditing(true)}
+          // 키보드(Enter·Space)로 누를 때만 바로 고치기. 마우스는 더블 클릭 (detail 은 마우스 클릭 횟수)
+          onClick={(e) => e.detail === 0 && setEditing(true)}
           className={`min-w-0 flex-1 break-words text-left ${task.done ? "text-gray-400 line-through" : "text-gray-800"}`}
         >
           {task.title}

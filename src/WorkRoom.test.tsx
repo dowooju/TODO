@@ -140,7 +140,7 @@ describe("업무 방", () => {
     expect(screen.getByText("1/2")).toBeInTheDocument();
   });
 
-  it("하위 할 일 제목을 눌러 고치고, 지울 수 있다", async () => {
+  it("하위 할 일 제목을 더블 클릭해 고치고, 지울 수 있다", async () => {
     mockBackend.reset({
       projects: [
         { id: "p1", name: "A", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
@@ -149,7 +149,10 @@ describe("업무 방", () => {
     });
     const user = await openWorkRoom();
     await user.click(await screen.findByRole("button", { name: "A 열기" }));
+    // 한 번 누르는 것으로는 고치기가 열리지 않는다
     await user.click(screen.getByRole("button", { name: "구상" }));
+    expect(screen.queryByRole("textbox", { name: "구상 제목" })).not.toBeInTheDocument();
+    await user.dblClick(screen.getByRole("button", { name: "구상" }));
     const field = screen.getByRole("textbox", { name: "구상 제목" });
     await user.clear(field);
     await user.type(field, "자세히 구상{Enter}");
