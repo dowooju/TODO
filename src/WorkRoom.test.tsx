@@ -12,6 +12,7 @@ const project = (id: string, name: string, extra: Partial<Project> = {}): Projec
   name,
   tagId: null,
   goal: "",
+  memo: "",
   status: "active",
   deadline: null,
   sortOrder: 1,
@@ -74,6 +75,7 @@ describe("업무 방", () => {
           name: "Ceph 프로젝트",
           tagId: "tag-job",
           goal: "클러스터 구축",
+          memo: "",
           status: "active",
           deadline: "2027-01-31",
           sortOrder: 1,
@@ -100,7 +102,7 @@ describe("업무 방", () => {
   it("상세에서 프로젝트를 지우면 대시보드로 돌아간다 (F-38)", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
       ],
     });
     const user = await openWorkRoom();
@@ -115,7 +117,7 @@ describe("업무 방", () => {
   it("하위 할 일을 추가·완료하면 다음 할 일과 진행률이 바뀐다 (F-39~F-41)", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "Ceph", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        { id: "p1", name: "Ceph", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
       ],
     });
     const user = await openWorkRoom();
@@ -140,16 +142,19 @@ describe("업무 방", () => {
     expect(screen.getByText("1/2")).toBeInTheDocument();
   });
 
-  it("하위 할 일 제목을 눌러 고치고, 지울 수 있다", async () => {
+  it("하위 할 일 제목을 더블 클릭해 고치고, 지울 수 있다", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
       ],
       projectTasks: [{ id: "t1", projectId: "p1", title: "구상", done: false, sortOrder: 1, createdAt: "", updatedAt: "" }],
     });
     const user = await openWorkRoom();
     await user.click(await screen.findByRole("button", { name: "A 열기" }));
+    // 한 번 누르는 것으로는 고치기가 열리지 않는다
     await user.click(screen.getByRole("button", { name: "구상" }));
+    expect(screen.queryByRole("textbox", { name: "구상 제목" })).not.toBeInTheDocument();
+    await user.dblClick(screen.getByRole("button", { name: "구상" }));
     const field = screen.getByRole("textbox", { name: "구상 제목" });
     await user.clear(field);
     await user.type(field, "자세히 구상{Enter}");
@@ -198,5 +203,19 @@ describe("업무 방", () => {
     await user.click(screen.getByRole("button", { name: "삭제" }));
     await user.click(screen.getByRole("button", { name: "삭제" }));
     expect(await screen.findByText("아직 완료한 프로젝트가 없어요.")).toBeInTheDocument();
+  });
+
+  it("메모는 칸 밖을 누르면 저장되고, 다시 열어도 남아 있다 (F-63)", async () => {
+    mockBackend.reset({ projects: [project("p1", "Ceph")] });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+    expect(screen.getByRole("region", { name: "작업 기록" })).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: "메모" }), "발표는 1월 말{Enter}- 슬라이드는 드라이브에");
+    await user.click(screen.getByRole("region", { name: "하위 할 일" }));
+    await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
+    await user.click(screen.getByRole("button", { name: "Ceph 열기" }));
+    expect(screen.getByRole("textbox", { name: "메모" })).toHaveValue("발표는 1월 말\n- 슬라이드는 드라이브에");
+    expect((await mockBackend.call<{ memo: string }[]>("list_projects"))[0].memo).toBe("발표는 1월 말\n- 슬라이드는 드라이브에");
   });
 });

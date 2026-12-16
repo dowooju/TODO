@@ -49,6 +49,7 @@ export const api = {
   listProjects: () => call<Project[]>("list_projects"),
   createProject: (input: ProjectInput) => call<Project>("create_project", { input }),
   updateProject: (id: string, input: ProjectInput) => call<Project>("update_project", { id, input }),
+  setProjectMemo: (id: string, memo: string) => call<Project>("set_project_memo", { id, memo }),
   setProjectStatus: (id: string, status: ProjectStatus) => call<Project>("set_project_status", { id, status }),
   deleteProject: (id: string) => call<void>("delete_project", { id }),
   listProjectTasks: () => call<ProjectTask[]>("list_project_tasks"),

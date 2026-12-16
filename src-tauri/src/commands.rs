@@ -169,6 +169,13 @@ pub fn update_project(app: AppHandle, db: State<'_, Db>, id: String, input: Proj
 }
 
 #[tauri::command]
+pub fn set_project_memo(app: AppHandle, db: State<'_, Db>, id: String, memo: String) -> AppResult<Project> {
+    let p = projects::set_project_memo(&db.conn(), &id, &memo)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
 pub fn set_project_status(app: AppHandle, db: State<'_, Db>, id: String, status: String) -> AppResult<Project> {
     let p = projects::set_project_status(&db.conn(), &id, &status)?;
     notify_changed(&app);

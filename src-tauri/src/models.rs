@@ -100,6 +100,8 @@ pub struct Project {
     pub tag_id: Option<String>,
     /// 한 줄 목표
     pub goal: String,
+    /// 자유 메모 (F-63)
+    pub memo: String,
     /// active(진행 중) / paused(보류) / done(완료, 보관함)
     pub status: String,
     /// YYYY-MM-DD

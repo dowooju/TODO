@@ -1,12 +1,24 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { fullDateLabel } from "../lib/dates";
-import { paletteOf } from "../lib/tagColors";
+import { paletteOf, type Palette } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { ProjectStatus } from "../types";
-import { btnOutline } from "./common";
+import { ProjectMemo } from "./ProjectMemo";
 import { ProjectTaskList } from "./ProjectTaskList";
 
-/** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일, 오른쪽 링크 모음·작업 메모 */
+/**
+ * 상세 화면 안의 강조색을 프로젝트의 태그 색으로 바꾼다 (태그가 없으면 메인 핑크 계열).
+ * 자식 요소는 `var(--accent)` 진한 색, `var(--accent-soft)` 옅은 배경, `var(--accent-line)` 테두리를 쓴다.
+ */
+export function accentVars(palette: Palette): CSSProperties {
+  return {
+    "--accent": palette.text,
+    "--accent-soft": palette.bg,
+    "--accent-line": palette.border,
+  } as CSSProperties;
+}
+
+/** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일·메모, 오른쪽 링크 모음·작업 기록 */
 export function ProjectDetail({ projectId }: { projectId: string }) {
   const { projects, tags, openProject, openProjectForm, setProjectStatus, archiveOpen } = useApp();
   const project = projects.find((p) => p.id === projectId);
@@ -15,7 +27,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const palette = paletteOf(tag);
 
   return (
-    <section aria-label={`${project.name} 상세`} className="flex h-full flex-col gap-4">
+    <section aria-label={`${project.name} 상세`} className="flex h-full flex-col gap-4" style={accentVars(palette)}>
       <header
         className="flex items-start gap-4 rounded-xl border px-5 py-4"
         style={{ background: palette.bg, borderColor: palette.border }}
@@ -40,25 +52,34 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           {project.goal && <p className="mt-1 text-sm text-gray-600">{project.goal}</p>}
           {project.deadline && <p className="mt-1 text-xs text-gray-500">마감일 {fullDateLabel(project.deadline)}</p>}
           {project.status === "done" && (
-            <p className="mt-1 text-xs font-semibold text-brand-500">완료한 프로젝트예요. 보관함에 있어요.</p>
+            <p className="mt-1 text-xs font-semibold text-[var(--accent)]">완료한 프로젝트예요. 보관함에 있어요.</p>
           )}
         </div>
         <StatusSwitch status={project.status} onChange={(s) => setProjectStatus(projectId, s)} />
-        <button type="button" className={`${btnOutline} py-1.5 text-sm`} onClick={() => openProjectForm({ mode: "edit", projectId })}>
+        <button
+          type="button"
+          onClick={() => openProjectForm({ mode: "edit", projectId })}
+          className="shrink-0 rounded-full border border-[var(--accent-line)] bg-white/80 px-4 py-1 text-sm font-semibold text-[var(--accent)] hover:bg-white"
+        >
           수정
         </button>
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
-        <Panel title="하위 할 일">
-          <ProjectTaskList projectId={projectId} />
-        </Panel>
+        <div className="flex min-h-0 flex-col gap-4">
+          <Panel title="하위 할 일" grow={3}>
+            <ProjectTaskList projectId={projectId} />
+          </Panel>
+          <Panel title="메모" grow={2}>
+            <ProjectMemo key={projectId} projectId={projectId} initial={project.memo} />
+          </Panel>
+        </div>
         <div className="flex min-h-0 flex-col gap-4">
           <Panel title="링크 모음">
             <Placeholder>GitHub, 구글 드라이브 링크를 모아 둘 곳이에요. 곧 채워져요!</Placeholder>
           </Panel>
-          <Panel title="작업 메모">
-            <Placeholder>어디까지 했는지 적어 둘 곳이에요. 곧 채워져요!</Placeholder>
+          <Panel title="작업 기록">
+            <Placeholder>날짜별로 어디까지 했는지 남길 곳이에요. 곧 채워져요!</Placeholder>
           </Panel>
         </div>
       </div>
@@ -84,7 +105,7 @@ function StatusSwitch({ status, onChange }: { status: ProjectStatus; onChange: (
           aria-checked={status === value}
           onClick={() => onChange(value)}
           className={`rounded-full px-3 py-1 font-semibold transition-colors ${
-            status === value ? "bg-brand-400 text-white" : "text-gray-500 hover:text-gray-800"
+            status === value ? "bg-[var(--accent)] text-white" : "text-gray-500 hover:text-gray-800"
           }`}
         >
           {label}
@@ -94,9 +115,13 @@ function StatusSwitch({ status, onChange }: { status: ProjectStatus; onChange: (
   );
 }
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({ title, grow = 1, children }: { title: string; grow?: number; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex min-h-0 flex-1 flex-col rounded-xl border border-[#ece3e6] bg-white p-4">
+    <section
+      aria-label={title}
+      className="flex min-h-0 flex-col rounded-xl border border-[#ece3e6] bg-white p-4"
+      style={{ flex: `${grow} 1 0` }}
+    >
       <h3 className="mb-3 font-bold text-gray-800">{title}</h3>
       {children}
     </section>

@@ -148,6 +148,11 @@ CREATE TABLE project_tasks (
 CREATE INDEX idx_project_tasks_project ON project_tasks(project_id, sort_order);
 "#;
 
+/// v9: 프로젝트 메모 (F-63). 날짜 없이 자유롭게 쓰는 칸 하나
+const V9_PROJECT_MEMO: &str = r#"
+ALTER TABLE projects ADD COLUMN memo TEXT NOT NULL DEFAULT '';
+"#;
+
 const MIGRATIONS: &[&str] = &[
     V1_CORE,
     V2_NOTIFICATIONS,
@@ -157,6 +162,7 @@ const MIGRATIONS: &[&str] = &[
     V6_DAY_ORDER,
     V7_PROJECTS,
     V8_PROJECT_TASKS,
+    V9_PROJECT_MEMO,
 ];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들

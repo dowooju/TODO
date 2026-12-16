@@ -162,13 +162,15 @@ const handlers: Record<string, Handler> = {
   delete_period: ({ id }) => {
     data.periods = (data.periods ?? []).filter((p) => p.id !== id);
   },
-  list_projects: () => [...(data.projects ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
+  list_projects: () =>
+    [...(data.projects ?? [])].map((p) => ({ ...p, memo: p.memo ?? "" })).sort((a, b) => a.sortOrder - b.sortOrder),
   create_project: ({ input }) => {
     const ts = now();
     const list = (data.projects ??= []);
     const project: Project = {
       id: uuid(),
       ...normalizeProject(input),
+      memo: "",
       status: "active",
       sortOrder: Math.max(0, ...list.map((p) => p.sortOrder)) + 1,
       completedAt: null,
@@ -179,6 +181,7 @@ const handlers: Record<string, Handler> = {
     return project;
   },
   update_project: ({ id, input }) => Object.assign(getProject(id), normalizeProject(input), { updatedAt: now() }),
+  set_project_memo: ({ id, memo }) => Object.assign(getProject(id), { memo, updatedAt: now() }),
   set_project_status: ({ id, status }) => {
     const p = getProject(id);
     if (p.status === status) return p;
