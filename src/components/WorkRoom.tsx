@@ -1,7 +1,8 @@
 import { paletteOf } from "../lib/tagColors";
-import { useApp } from "../store";
+import { nextTaskOf, tasksOfProject, useApp } from "../store";
 import type { Project } from "../types";
 import { ProjectDetail } from "./ProjectDetail";
+import { Progress } from "./ProjectTaskList";
 
 /**
  * ④ 업무 방 — 프로젝트 대시보드.
@@ -43,8 +44,10 @@ export function WorkRoom() {
 }
 
 function ProjectCard({ project }: { project: Project }) {
-  const { tags, openProject } = useApp();
+  const { tags, projectTasks, openProject } = useApp();
   const tag = tags.find((t) => t.id === project.tagId);
+  const tasks = tasksOfProject(projectTasks, project.id);
+  const next = nextTaskOf(tasks);
   const palette = paletteOf(tag);
 
   return (
@@ -52,7 +55,7 @@ function ProjectCard({ project }: { project: Project }) {
       type="button"
       aria-label={`${project.name} 열기`}
       onClick={() => openProject(project.id)}
-      className="flex h-36 w-full flex-col rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md"
+      className="flex h-44 w-full flex-col rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md"
       style={{ background: palette.bg, borderColor: palette.border }}
     >
       <span className="flex min-w-0 items-baseline gap-1.5">
@@ -63,9 +66,13 @@ function ProjectCard({ project }: { project: Project }) {
         )}
         <span className="truncate font-bold text-gray-800">{project.name}</span>
       </span>
-      {project.goal && <span className="mt-1 line-clamp-2 text-sm text-gray-600">{project.goal}</span>}
+      <span className="mt-2 text-[11px] font-semibold text-gray-500">다음 할 일</span>
+      <span className="line-clamp-2 text-[15px] font-semibold text-gray-800">
+        {next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>}
+      </span>
       <span className="flex-1" />
-      {project.deadline && <span className="text-xs text-gray-500">마감 {project.deadline}</span>}
+      <Progress tasks={tasks} compact />
+      {project.deadline && <span className="mt-1 text-xs text-gray-500">마감 {project.deadline}</span>}
     </button>
   );
 }

@@ -42,7 +42,6 @@ describe("업무 방", () => {
     const list = await screen.findByRole("list", { name: "프로젝트 목록" });
     expect(within(list).getByText("Ceph 프로젝트")).toBeInTheDocument();
     expect(within(list).getByText("[취업]")).toBeInTheDocument();
-    expect(within(list).getByText("클러스터 구축")).toBeInTheDocument();
   });
 
   it("이름 없이는 추가할 수 없다", async () => {
@@ -95,5 +94,52 @@ describe("업무 방", () => {
     await user.click(within(dialog).getByRole("button", { name: "삭제" }));
     await user.click(within(dialog).getByRole("button", { name: "삭제" }));
     expect(await screen.findByText(/첫 프로젝트를 만들어 보세요/)).toBeInTheDocument();
+  });
+
+  it("하위 할 일을 추가·완료하면 다음 할 일과 진행률이 바뀐다 (F-39~F-41)", async () => {
+    mockBackend.reset({
+      projects: [
+        { id: "p1", name: "Ceph", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const user = await openWorkRoom();
+    expect(await screen.findByText("다음 할 일을 정해보세요")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ceph 열기" }));
+    const input = screen.getByRole("textbox", { name: "새 하위 할 일" });
+    await user.type(input, "뭐 구상하기{Enter}");
+    await user.type(input, "OSD 붙이기{Enter}");
+    const list = await screen.findByRole("list", { name: "하위 할 일 목록" });
+    await within(list).findByText("OSD 붙이기");
+    expect(within(list).getByText("다음 할 일")).toBeInTheDocument();
+
+    await user.click(within(list).getByRole("checkbox", { name: "뭐 구상하기 완료" }));
+    // 완료해도 자리는 그대로, 다음 할 일은 두 번째 항목으로
+    const titles = within(list).getAllByRole("checkbox").map((el) => el.getAttribute("aria-label"));
+    expect(titles).toEqual(["뭐 구상하기 완료", "OSD 붙이기 완료"]);
+    expect(screen.getByRole("progressbar", { name: "진행률" })).toHaveAttribute("aria-valuenow", "50");
+
+    await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
+    expect(await screen.findByText("OSD 붙이기")).toBeInTheDocument();
+    expect(screen.getByText("1/2")).toBeInTheDocument();
+  });
+
+  it("하위 할 일 제목을 눌러 고치고, 지울 수 있다", async () => {
+    mockBackend.reset({
+      projects: [
+        { id: "p1", name: "A", tagId: null, goal: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+      ],
+      projectTasks: [{ id: "t1", projectId: "p1", title: "구상", done: false, sortOrder: 1, createdAt: "", updatedAt: "" }],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "A 열기" }));
+    await user.click(screen.getByRole("button", { name: "구상" }));
+    const field = screen.getByRole("textbox", { name: "구상 제목" });
+    await user.clear(field);
+    await user.type(field, "자세히 구상{Enter}");
+    expect(await screen.findByRole("button", { name: "자세히 구상" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "자세히 구상 삭제" }));
+    expect(await screen.findByText(/프로젝트 안에서 할 일을 여기에 모아요/)).toBeInTheDocument();
   });
 });

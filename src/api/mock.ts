@@ -2,7 +2,7 @@
  * 브라우저 전용 mock 백엔드. Rust 쪽 repo.rs 와 같은 규칙을 흉내 낸다.
  * 실제 앱(Tauri)에서는 쓰이지 않는다.
  */
-import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, Settings, Tag, Task, TaskInput } from "../types";
+import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, Task, TaskInput } from "../types";
 
 interface MockData {
   tasks: Task[];
@@ -14,6 +14,7 @@ interface MockData {
   periods?: Period[];
   dayOrders?: Record<string, string[]>;
   projects?: Project[];
+  projectTasks?: ProjectTask[];
 }
 
 const STORAGE_KEY = "todo-calendar-mock";
@@ -100,6 +101,18 @@ function getProject(id: string): Project {
   return p;
 }
 
+function getProjectTask(id: string): ProjectTask {
+  const t = (data.projectTasks ??= []).find((x) => x.id === id);
+  if (!t) throw `항목을 찾을 수 없습니다: 하위 할 일 ${id}`;
+  return t;
+}
+
+function taskTitle(title: string) {
+  const t = title.trim();
+  if (!t) throw "제목을 입력해 주세요.";
+  return t;
+}
+
 type Handler = (args: Record<string, any>) => unknown;
 
 const handlers: Record<string, Handler> = {
@@ -169,6 +182,34 @@ const handlers: Record<string, Handler> = {
   delete_project: ({ id }) => {
     getProject(id);
     data.projects = (data.projects ?? []).filter((p) => p.id !== id);
+    data.projectTasks = (data.projectTasks ?? []).filter((t) => t.projectId !== id);
+  },
+  list_project_tasks: () =>
+    [...(data.projectTasks ?? [])].sort((a, b) => a.projectId.localeCompare(b.projectId) || a.sortOrder - b.sortOrder),
+  create_project_task: ({ projectId, title }) => {
+    getProject(projectId);
+    const list = (data.projectTasks ??= []);
+    const ts = now();
+    const task: ProjectTask = {
+      id: uuid(),
+      projectId,
+      title: taskTitle(title),
+      done: false,
+      sortOrder: Math.max(0, ...list.filter((t) => t.projectId === projectId).map((t) => t.sortOrder)) + 1,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    list.push(task);
+    return task;
+  },
+  rename_project_task: ({ id, title }) => Object.assign(getProjectTask(id), { title: taskTitle(title), updatedAt: now() }),
+  set_project_task_done: ({ id, done }) => Object.assign(getProjectTask(id), { done, updatedAt: now() }),
+  delete_project_task: ({ id }) => {
+    getProjectTask(id);
+    data.projectTasks = (data.projectTasks ?? []).filter((t) => t.id !== id);
+  },
+  reorder_project_tasks: ({ ids }) => {
+    (ids as string[]).forEach((id, i) => (getProjectTask(id).sortOrder = i + 1));
   },
   reorder_tags: ({ ids }) => {
     (ids as string[]).forEach((id, i) => {
@@ -217,7 +258,7 @@ const handlers: Record<string, Handler> = {
   list_google_events: () => data.googleEvents ?? [],
 };
 
-const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events", "list_periods", "list_day_orders", "list_projects"]);
+const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events", "list_periods", "list_day_orders", "list_projects", "list_project_tasks"]);
 
 export const mockBackend = {
   async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {

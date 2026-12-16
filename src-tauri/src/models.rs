@@ -121,6 +121,19 @@ pub struct ProjectInput {
     pub deadline: Option<String>,
 }
 
+/// 프로젝트의 하위 할 일 (F-39). 날짜·시간이 없다
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectTask {
+    pub id: String,
+    pub project_id: String,
+    pub title: String,
+    pub done: bool,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {

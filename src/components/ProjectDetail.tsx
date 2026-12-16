@@ -3,6 +3,7 @@ import { fullDateLabel } from "../lib/dates";
 import { paletteOf } from "../lib/tagColors";
 import { useApp } from "../store";
 import { btnOutline } from "./common";
+import { ProjectTaskList } from "./ProjectTaskList";
 
 /** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일, 오른쪽 링크 모음·작업 메모 */
 export function ProjectDetail({ projectId }: { projectId: string }) {
@@ -45,7 +46,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
         <Panel title="하위 할 일">
-          <Placeholder>프로젝트 안에서 할 일을 여기에 모아요.</Placeholder>
+          <ProjectTaskList projectId={projectId} />
         </Panel>
         <div className="flex min-h-0 flex-col gap-4">
           <Panel title="링크 모음">

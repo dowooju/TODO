@@ -1,11 +1,11 @@
-//! 업무 방: 프로젝트 저장 (F-34~F-38)
+//! 업무 방: 프로젝트 (F-34~F-38)와 하위 할 일 (F-39~F-41)
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
-use crate::models::{Project, ProjectInput};
-use crate::repo::{normalize_date, normalize_tag_id, now};
+use crate::models::{Project, ProjectInput, ProjectTask};
+use crate::repo::{normalize_date, normalize_tag_id, normalize_title, now};
 
 const PROJECT_COLUMNS: &str =
     "id, name, tag_id, goal, status, deadline, sort_order, completed_at, created_at, updated_at";
@@ -78,6 +78,95 @@ pub fn delete_project(conn: &Connection, id: &str) -> AppResult<()> {
     Ok(())
 }
 
+// ───────────────────────── 하위 할 일 ─────────────────────────
+
+const PROJECT_TASK_COLUMNS: &str = "id, project_id, title, done, sort_order, created_at, updated_at";
+
+fn row_to_project_task(r: &Row) -> rusqlite::Result<ProjectTask> {
+    Ok(ProjectTask {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        title: r.get(2)?,
+        done: r.get(3)?,
+        sort_order: r.get(4)?,
+        created_at: r.get(5)?,
+        updated_at: r.get(6)?,
+    })
+}
+
+/// 모든 프로젝트의 하위 할 일. 프로젝트별로 순서대로
+pub fn list_project_tasks(conn: &Connection) -> AppResult<Vec<ProjectTask>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT {PROJECT_TASK_COLUMNS} FROM project_tasks ORDER BY project_id, sort_order"
+    ))?;
+    let rows = stmt.query_map([], row_to_project_task)?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+fn get_project_task(conn: &Connection, id: &str) -> AppResult<ProjectTask> {
+    conn.query_row(
+        &format!("SELECT {PROJECT_TASK_COLUMNS} FROM project_tasks WHERE id = ?1"),
+        [id],
+        row_to_project_task,
+    )
+    .optional()?
+    .ok_or_else(|| AppError::NotFound(format!("하위 할 일 {id}")))
+}
+
+/// 새 하위 할 일은 프로젝트 목록의 맨 끝에 붙는다
+pub fn create_project_task(conn: &Connection, project_id: &str, title: &str) -> AppResult<ProjectTask> {
+    get_project(conn, project_id)?;
+    let title = normalize_title(title)?;
+    let id = Uuid::new_v4().to_string();
+    let next_order: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM project_tasks WHERE project_id = ?1",
+        [project_id],
+        |r| r.get(0),
+    )?;
+    conn.execute(
+        "INSERT INTO project_tasks (id, project_id, title, sort_order, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![id, project_id, title, next_order, now()],
+    )?;
+    get_project_task(conn, &id)
+}
+
+pub fn rename_project_task(conn: &Connection, id: &str, title: &str) -> AppResult<ProjectTask> {
+    get_project_task(conn, id)?;
+    let title = normalize_title(title)?;
+    conn.execute(
+        "UPDATE project_tasks SET title = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, title, now()],
+    )?;
+    get_project_task(conn, id)
+}
+
+/// 완료해도 순서는 그대로다 (체크리스트와 같은 규칙, F-10)
+pub fn set_project_task_done(conn: &Connection, id: &str, done: bool) -> AppResult<ProjectTask> {
+    get_project_task(conn, id)?;
+    conn.execute(
+        "UPDATE project_tasks SET done = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, done, now()],
+    )?;
+    get_project_task(conn, id)
+}
+
+pub fn delete_project_task(conn: &Connection, id: &str) -> AppResult<()> {
+    let n = conn.execute("DELETE FROM project_tasks WHERE id = ?1", [id])?;
+    if n == 0 {
+        return Err(AppError::NotFound(format!("하위 할 일 {id}")));
+    }
+    Ok(())
+}
+
+/// 프로젝트 안의 순서 바꾸기. `ids` 순서대로 1, 2, 3... 을 매긴다
+pub fn reorder_project_tasks(conn: &Connection, ids: &[String]) -> AppResult<()> {
+    for (i, id) in ids.iter().enumerate() {
+        conn.execute("UPDATE project_tasks SET sort_order = ?2 WHERE id = ?1", params![id, i as i64 + 1])?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +224,33 @@ mod tests {
         let p = create_project(&conn, i).unwrap();
         crate::repo::delete_tag(&conn, "tag-job").unwrap();
         assert_eq!(get_project(&conn, &p.id).unwrap().tag_id, None);
+    }
+
+    #[test]
+    fn project_tasks_keep_order_and_follow_project() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn();
+        let p = create_project(&conn, input("A")).unwrap();
+        let other = create_project(&conn, input("B")).unwrap();
+        assert!(matches!(create_project_task(&conn, &p.id, " "), Err(AppError::Invalid(_))));
+        assert!(matches!(create_project_task(&conn, "없음", "x"), Err(AppError::NotFound(_))));
+
+        let a = create_project_task(&conn, &p.id, "구상").unwrap();
+        let b = create_project_task(&conn, &p.id, "설치").unwrap();
+        let c = create_project_task(&conn, &other.id, "다른 일").unwrap();
+        assert_eq!(c.sort_order, 1);
+
+        set_project_task_done(&conn, &a.id, true).unwrap();
+        rename_project_task(&conn, &b.id, "OSD 설치").unwrap();
+        reorder_project_tasks(&conn, &[b.id.clone(), a.id.clone()]).unwrap();
+        let mine: Vec<_> = list_project_tasks(&conn).unwrap().into_iter().filter(|t| t.project_id == p.id).collect();
+        assert_eq!(mine.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["OSD 설치", "구상"]);
+        assert!(mine[1].done);
+
+        // 프로젝트를 지우면 하위 할 일도 지워진다 (F-38)
+        delete_project(&conn, &p.id).unwrap();
+        let left = list_project_tasks(&conn).unwrap();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, c.id);
     }
 }

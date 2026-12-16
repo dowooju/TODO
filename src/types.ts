@@ -98,6 +98,17 @@ export interface ProjectInput {
   deadline: string | null;
 }
 
+/** 프로젝트의 하위 할 일 (F-39). 날짜·시간이 없다 */
+export interface ProjectTask {
+  id: string;
+  projectId: string;
+  title: string;
+  done: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface GoogleStatus {
   /** OAuth 클라이언트 ID 가 들어간 채로 빌드됐는지 */
   configured: boolean;

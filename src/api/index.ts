@@ -14,6 +14,7 @@ import type {
   PeriodInput,
   Project,
   ProjectInput,
+  ProjectTask,
   Settings,
   Tag,
   TagInput,
@@ -48,6 +49,12 @@ export const api = {
   createProject: (input: ProjectInput) => call<Project>("create_project", { input }),
   updateProject: (id: string, input: ProjectInput) => call<Project>("update_project", { id, input }),
   deleteProject: (id: string) => call<void>("delete_project", { id }),
+  listProjectTasks: () => call<ProjectTask[]>("list_project_tasks"),
+  createProjectTask: (projectId: string, title: string) => call<ProjectTask>("create_project_task", { projectId, title }),
+  renameProjectTask: (id: string, title: string) => call<ProjectTask>("rename_project_task", { id, title }),
+  setProjectTaskDone: (id: string, done: boolean) => call<ProjectTask>("set_project_task_done", { id, done }),
+  deleteProjectTask: (id: string) => call<void>("delete_project_task", { id }),
+  reorderProjectTasks: (ids: string[]) => call<void>("reorder_project_tasks", { ids }),
 
   listGoogleEvents: () => call<GoogleEvent[]>("list_google_events"),
 
