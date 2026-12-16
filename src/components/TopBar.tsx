@@ -1,40 +1,34 @@
-import { addDays } from "date-fns";
-import { fromKey, toKey, weekLabel } from "../lib/dates";
 import { useApp } from "../store";
 import { Menu } from "./Menu";
 
-/** 상단 핑크 바. 월간 화면은 "내 달력", 주간 화면은 "11월 4주차" + 이전/다음 주 */
+/** 상단 핑크 바. 가운데에 "내 달력"·"업무 방" 탭 (F-32) */
 export function TopBar() {
-  const { view, selectedDate, openDay, openMonth } = useApp();
-  const shiftWeek = (n: number) => openDay(toKey(addDays(fromKey(selectedDate), n * 7)));
+  const { tab, pressCalendarTab, openWork } = useApp();
 
   return (
     <header className="relative flex h-14 shrink-0 items-center justify-center bg-brand-400 text-white">
       <Menu />
 
-      {view === "month" ? (
-        <h1 className="text-lg font-bold">내 달력</h1>
-      ) : (
-        <div className="flex items-center gap-8">
-          <button type="button" aria-label="이전 주" className="text-xl" onClick={() => shiftWeek(-1)}>
-            ◀
-          </button>
-          <h1 className="min-w-28 text-center text-lg font-bold">{weekLabel(selectedDate)}</h1>
-          <button type="button" aria-label="다음 주" className="text-xl" onClick={() => shiftWeek(1)}>
-            ▶
-          </button>
-        </div>
-      )}
-
-      {view === "week" && (
-        <button
-          type="button"
-          onClick={() => openMonth()}
-          className="absolute right-4 rounded-full bg-white/20 px-3 py-1 text-sm font-semibold hover:bg-white/30"
-        >
-          월간 달력
-        </button>
-      )}
+      <nav role="tablist" aria-label="화면" className="flex gap-1 rounded-full bg-white/15 p-1">
+        <TabButton label="내 달력" active={tab === "calendar"} onClick={pressCalendarTab} />
+        <TabButton label="업무 방" active={tab === "work"} onClick={openWork} />
+      </nav>
     </header>
+  );
+}
+
+function TabButton({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`rounded-full px-5 py-1 text-base font-bold transition-colors ${
+        active ? "bg-white text-brand-500 shadow-sm" : "text-white/85 hover:bg-white/20"
+      }`}
+    >
+      {label}
+    </button>
   );
 }

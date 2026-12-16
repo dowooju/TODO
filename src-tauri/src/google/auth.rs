@@ -272,14 +272,14 @@ fn wait_for_code(listener: &TcpListener, expected_state: &str) -> AppResult<Stri
             respond(&mut stream, "잘못된 요청이에요", "앱에서 다시 로그인해 주세요.");
             return Err(AppError::Other("로그인 응답의 state 값이 일치하지 않습니다.".into()));
         }
-        respond(&mut stream, "로그인 완료!", "이 창을 닫고 내 달력 앱으로 돌아가세요.");
+        respond(&mut stream, "로그인 완료!", "이 창을 닫고 TODO 앱으로 돌아가세요.");
         return Ok(code);
     }
 }
 
 fn respond(stream: &mut TcpStream, title: &str, body: &str) {
     let html = format!(
-        "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><title>내 달력</title>\
+        "<!doctype html><html lang=\"ko\"><meta charset=\"utf-8\"><title>TODO</title>\
          <body style=\"font-family:'Malgun Gothic',sans-serif;text-align:center;padding-top:80px;color:#333\">\
          <h2 style=\"color:#d1608a\">{title}</h2><p>{body}</p></body></html>"
     );

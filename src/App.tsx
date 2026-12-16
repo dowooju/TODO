@@ -9,6 +9,7 @@ import { TaskDetail } from "./components/TaskDetail";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { TopBar } from "./components/TopBar";
 import { WeekView } from "./components/WeekView";
+import { WorkRoom } from "./components/WorkRoom";
 import { useApp } from "./store";
 
 export default function App() {
@@ -50,10 +51,16 @@ export default function App() {
 }
 
 function MainScreen() {
-  const { view, detailId } = useApp();
+  const { tab, view, detailId } = useApp();
   return (
     <div className="flex h-full flex-col">
       <TopBar />
+      {tab === "work" ? (
+        // 업무 방에는 언젠가 패널 없이 대시보드가 창 너비를 다 쓴다
+        <main className="min-h-0 flex-1 p-6">
+          <WorkRoom />
+        </main>
+      ) : (
       <DndProvider>
         <main className="flex min-h-0 flex-1 gap-6 p-6">
           <div className="relative min-w-0 flex-1">{view === "month" ? <MonthCalendar /> : <WeekView />}</div>
@@ -61,6 +68,7 @@ function MainScreen() {
           <div className="w-[300px] shrink-0">{detailId ? <TaskDetail taskId={detailId} /> : <SomedayPanel />}</div>
         </main>
       </DndProvider>
+      )}
       <TaskFormModal />
       <PeriodFormModal />
     </div>

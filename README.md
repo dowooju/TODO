@@ -1,4 +1,4 @@
-# 내 달력 — 캘린더 + 체크리스트
+# TODO — 캘린더 + 체크리스트 + 업무 방
 
 날짜가 정해진 할 일과 **날짜가 정해지지 않은 "언젠가" 할 일**을 한 화면에서 함께 보고 관리하는 개인용 Windows 데스크톱 앱입니다.
 요구사항은 [PRD.md](PRD.md), 화면 흐름은 [design/ui-flow.webp](design/ui-flow.webp) 를 참고하세요.
@@ -45,7 +45,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-`src-tauri\target\release\bundle\nsis\내 달력_0.1.0_x64-setup.exe` 가 만들어집니다.
+`src-tauri\target\release\bundle\nsis\TODO_0.1.0_x64-setup.exe` 가 만들어집니다.
 설치한 앱을 처음 실행하면 Windows 시작 시 자동 실행이 등록됩니다 (개발 빌드는 등록하지 않음).
 
 ## 구글 캘린더 연동 설정

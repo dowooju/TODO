@@ -28,6 +28,8 @@ interface AppState {
   error: string | null;
 
   // ── 화면 상태 ──
+  /** 상단 탭: 내 달력 / 업무 방 (F-32) */
+  tab: "calendar" | "work";
   view: "month" | "week";
   /** 월간 달력에 보이는 달 (1일) */
   month: Date;
@@ -52,6 +54,9 @@ interface AppState {
   clearError: () => void;
 
   openMonth: (month?: Date) => void;
+  /** "내 달력" 탭을 눌렀을 때 (F-32a) */
+  pressCalendarTab: () => void;
+  openWork: () => void;
   openDay: (dateKey: string) => void;
   openDetail: (id: string | null) => void;
   setTagFilter: (tagId: string | null) => void;
@@ -99,6 +104,7 @@ export const useApp = create<AppState>((set, get) => {
     loaded: false,
     error: null,
 
+    tab: "calendar",
     view: "month",
     month: startOfMonth(new Date()),
     selectedDate: todayKey(),
@@ -154,8 +160,18 @@ export const useApp = create<AppState>((set, get) => {
 
     openMonth: (month) =>
       set((s) => ({ view: "month", month: month ?? startOfMonth(fromKey(s.selectedDate)), detailId: null })),
+    pressCalendarTab: () =>
+      set((s) => {
+        // 주간 화면 → 보던 주의 달. 월간 화면에서 한 번 더, 또는 업무 방에서 → 오늘이 있는 달 (초기 화면)
+        if (s.tab === "calendar" && s.view === "week") {
+          return { view: "month", month: startOfMonth(fromKey(s.selectedDate)), detailId: null };
+        }
+        return { tab: "calendar", view: "month", month: startOfMonth(new Date()), selectedDate: todayKey(), detailId: null };
+      }),
+    openWork: () => set({ tab: "work", detailId: null }),
     openDay: (dateKey) =>
       set((s) => ({
+        tab: "calendar",
         view: "week",
         selectedDate: dateKey,
         // 다른 날짜로 가면 상세는 닫는다

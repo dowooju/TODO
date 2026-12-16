@@ -1,6 +1,6 @@
 import { addDays } from "date-fns";
 import { useEffect, useMemo, useRef } from "react";
-import { WEEKDAY_NAMES, dayLabel, fromKey, toKey, todayKey, weekDays } from "../lib/dates";
+import { WEEKDAY_NAMES, dayLabel, fromKey, toKey, todayKey, weekDays, weekLabel } from "../lib/dates";
 import { paletteOf } from "../lib/tagColors";
 import { dayItems, filterByTag, googleEventsOn, periodsOn, useApp } from "../store";
 import type { Period, Tag, Task } from "../types";
@@ -13,9 +13,28 @@ import { GoogleEventItem } from "./GoogleEvents";
 export function WeekView() {
   return (
     <section className="flex h-full flex-col" aria-label="주간 체크리스트">
+      <WeekHeader />
       <WeekBar />
       <DayChecklist />
     </section>
+  );
+}
+
+/** 본문 맨 위 `◀ 11월 4주차 ▶`. 월간 화면의 달 표시와 같은 자리, 구분되도록 핑크 글자 (F-32b) */
+function WeekHeader() {
+  const { selectedDate, openDay } = useApp();
+  const shiftWeek = (n: number) => openDay(toKey(addDays(fromKey(selectedDate), n * 7)));
+
+  return (
+    <div className="mb-3 flex items-center justify-center gap-8 text-brand-500">
+      <button type="button" aria-label="이전 주" className="rounded-md px-2 text-xl" onClick={() => shiftWeek(-1)}>
+        ◀
+      </button>
+      <h2 className="min-w-32 text-center text-lg font-bold">{weekLabel(selectedDate)}</h2>
+      <button type="button" aria-label="다음 주" className="rounded-md px-2 text-xl" onClick={() => shiftWeek(1)}>
+        ▶
+      </button>
+    </div>
   );
 }
 
