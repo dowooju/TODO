@@ -48,7 +48,7 @@ export function ProjectTaskList({ projectId }: { projectId: string }) {
       )}
       <input
         aria-label="새 하위 할 일"
-        className="mt-3 w-full rounded-lg border border-dashed border-brand-300 px-3 py-2.5 text-sm outline-none placeholder:text-brand-400 focus:border-solid focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
+        className="mt-3 w-full rounded-lg border border-dashed border-[var(--accent-line)] px-3 py-2.5 text-sm outline-none placeholder:text-[var(--accent)] focus:border-solid focus:ring-2 focus:ring-[var(--accent-soft)]"
         placeholder="+ 할 일 추가 (Enter)"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
@@ -73,7 +73,8 @@ export function Progress({ tasks, compact = false }: { tasks: ProjectTask[]; com
         aria-valuemax={100}
         className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/10"
       >
-        <div className="h-full rounded-full bg-brand-400 transition-[width]" style={{ width: `${percent}%` }} />
+        {/* 상세 화면에서는 태그 색(--accent), 그 밖에서는 메인 핑크 */}
+        <div className="h-full rounded-full bg-[var(--accent,#e0789b)] transition-[width]" style={{ width: `${percent}%` }} />
       </div>
       <span className="shrink-0 text-xs text-gray-500">
         {done}/{total}
@@ -100,7 +101,11 @@ function TaskRow({ task, isNext }: { task: ProjectTask; isNext: boolean }) {
     <li
       ref={setNodeRef}
       className={`group flex items-center gap-2 rounded-lg border px-2.5 py-2 text-sm ${
-        task.done ? "border-[#d6d6d6] bg-[#ececec]" : isNext ? "border-brand-300 bg-brand-50" : "border-[#ece3e6] bg-white"
+        task.done
+          ? "border-[#d6d6d6] bg-[#ececec]"
+          : isNext
+            ? "border-[var(--accent-line)] bg-[var(--accent-soft)]"
+            : "border-[#ece3e6] bg-white"
       } ${isDragging ? "relative z-10 shadow-lg" : ""}`}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
@@ -120,7 +125,7 @@ function TaskRow({ task, isNext }: { task: ProjectTask; isNext: boolean }) {
         <input
           autoFocus
           aria-label={`${task.title} 제목`}
-          className="min-w-0 flex-1 rounded border border-brand-300 bg-white px-1.5 py-0.5 outline-none"
+          className="min-w-0 flex-1 rounded border border-[var(--accent-line)] bg-white px-1.5 py-0.5 outline-none"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onBlur={save}
@@ -143,7 +148,7 @@ function TaskRow({ task, isNext }: { task: ProjectTask; isNext: boolean }) {
         </button>
       )}
       {isNext && !editing && (
-        <span className="shrink-0 rounded-full bg-brand-400 px-2 py-0.5 text-[11px] font-semibold text-white">다음 할 일</span>
+        <span className="shrink-0 rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-semibold text-white">다음 할 일</span>
       )}
       <button
         type="button"
