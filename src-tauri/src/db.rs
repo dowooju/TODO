@@ -118,7 +118,46 @@ CREATE TABLE day_order (
 );
 "#;
 
-const MIGRATIONS: &[&str] = &[V1_CORE, V2_NOTIFICATIONS, V3_GOOGLE_SYNC, V4_GOOGLE_EVENTS, V5_PERIODS, V6_DAY_ORDER];
+/// v7: 업무 방 프로젝트 (F-34~F-37). 상태는 active(진행 중) / paused(보류) / done(완료, 보관함)
+const V7_PROJECTS: &str = r#"
+CREATE TABLE projects (
+    id            TEXT PRIMARY KEY,
+    name          TEXT NOT NULL,
+    tag_id        TEXT REFERENCES tags(id) ON DELETE SET NULL,
+    goal          TEXT NOT NULL DEFAULT '',   -- 한 줄 목표
+    status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'done')),
+    deadline      TEXT,                       -- YYYY-MM-DD, 선택
+    sort_order    INTEGER NOT NULL,           -- 만든 순서
+    completed_at  TEXT,                       -- 완료한 시각 (보관함 정렬용)
+    created_at    TEXT NOT NULL,
+    updated_at    TEXT NOT NULL
+);
+"#;
+
+/// v8: 프로젝트의 하위 할 일 (F-39). 날짜·시간이 없고, 프로젝트를 지우면 함께 지워진다
+const V8_PROJECT_TASKS: &str = r#"
+CREATE TABLE project_tasks (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title       TEXT NOT NULL,
+    done        INTEGER NOT NULL DEFAULT 0,
+    sort_order  INTEGER NOT NULL,   -- 프로젝트 안의 순서. 맨 위의 안 끝난 항목이 "다음 할 일" (F-40)
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX idx_project_tasks_project ON project_tasks(project_id, sort_order);
+"#;
+
+const MIGRATIONS: &[&str] = &[
+    V1_CORE,
+    V2_NOTIFICATIONS,
+    V3_GOOGLE_SYNC,
+    V4_GOOGLE_EVENTS,
+    V5_PERIODS,
+    V6_DAY_ORDER,
+    V7_PROJECTS,
+    V8_PROJECT_TASKS,
+];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들
 #[derive(Clone)]

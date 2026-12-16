@@ -34,7 +34,7 @@ pub fn normalize_time(time: Option<String>) -> AppResult<Option<String>> {
     }
 }
 
-fn normalize_title(title: &str) -> AppResult<String> {
+pub(crate) fn normalize_title(title: &str) -> AppResult<String> {
     let t = title.trim();
     if t.is_empty() {
         return Err(AppError::Invalid("제목을 입력해 주세요.".into()));
@@ -42,7 +42,7 @@ fn normalize_title(title: &str) -> AppResult<String> {
     Ok(t.to_string())
 }
 
-fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> AppResult<Option<String>> {
+pub(crate) fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> AppResult<Option<String>> {
     match tag_id.filter(|t| !t.is_empty()) {
         None => Ok(None),
         Some(id) => {

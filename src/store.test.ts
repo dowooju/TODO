@@ -1,7 +1,7 @@
 import { startOfMonth } from "date-fns";
 import { describe, expect, it } from "vitest";
-import { googleEventsOn, somedayTasks, tasksByDate, useApp } from "./store";
-import type { Tag, Task } from "./types";
+import { googleEventsOn, nextTaskOf, progressOf, somedayTasks, tasksByDate, tasksOfProject, useApp } from "./store";
+import type { ProjectTask, Tag, Task } from "./types";
 
 const tag = (id: string, sortOrder: number): Tag => ({ id, name: id, color: "purple", sortOrder });
 const task = (id: string, sortOrder: number, extra: Partial<Task> = {}): Task => ({
@@ -86,5 +86,29 @@ describe("내 달력 탭 (F-32a)", () => {
     expect(s.tab).toBe("calendar");
     expect(s.view).toBe("month");
     expect(s.month).toEqual(thisMonth);
+  });
+});
+
+describe("하위 할 일", () => {
+  const pt = (id: string, projectId: string, sortOrder: number, done = false): ProjectTask => ({
+    id,
+    projectId,
+    title: id,
+    done,
+    sortOrder,
+    createdAt: "",
+    updatedAt: "",
+  });
+
+  it("다음 할 일은 순서상 맨 위의 안 끝난 항목이다 (F-40)", () => {
+    const all = [pt("c", "p", 3), pt("a", "p", 1, true), pt("x", "q", 1), pt("b", "p", 2)];
+    const tasks = tasksOfProject(all, "p");
+    expect(tasks.map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect(nextTaskOf(tasks)?.id).toBe("b");
+    expect(nextTaskOf([pt("a", "p", 1, true)])).toBeUndefined();
+  });
+
+  it("진행률은 완료한 수 / 전체 수 (F-41)", () => {
+    expect(progressOf([pt("a", "p", 1, true), pt("b", "p", 2), pt("c", "p", 3, true)])).toEqual({ done: 2, total: 3 });
   });
 });

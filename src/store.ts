@@ -2,12 +2,29 @@ import { create } from "zustand";
 import { startOfMonth } from "date-fns";
 import { api } from "./api";
 import { fromKey, todayKey } from "./lib/dates";
-import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput } from "./types";
+import type {
+  GoogleEvent,
+  GoogleStatus,
+  Period,
+  PeriodInput,
+  Project,
+  ProjectInput,
+  ProjectStatus,
+  ProjectTask,
+  Settings,
+  Tag,
+  TagInput,
+  Task,
+  TaskInput,
+} from "./types";
 
 /** 할 일 추가/수정 폼 상태 */
 export type FormState = { mode: "create"; date: string | null } | { mode: "edit"; taskId: string } | null;
 
 /** 기간 일정 추가/수정 창 상태 */
+/** 프로젝트 추가/수정 창 상태 */
+export type ProjectFormState = { mode: "create" } | { mode: "edit"; projectId: string } | null;
+
 export type PeriodFormState =
   | { mode: "create"; startDate: string; endDate: string }
   | { mode: "edit"; periodId: string }
@@ -23,6 +40,10 @@ interface AppState {
   periods: Period[];
   /** 날짜별 체크리스트 순서 (할 일 + 구글 일정) */
   dayOrders: Record<string, string[]>;
+  /** 업무 방 프로젝트 */
+  projects: Project[];
+  /** 모든 프로젝트의 하위 할 일 (프로젝트별 순서대로) */
+  projectTasks: ProjectTask[];
   settings: Settings;
   loaded: boolean;
   error: string | null;
@@ -30,6 +51,10 @@ interface AppState {
   // ── 화면 상태 ──
   /** 상단 탭: 내 달력 / 업무 방 (F-32) */
   tab: "calendar" | "work";
+  /** 업무 방에서 열어 둔 프로젝트 상세. null 이면 대시보드 */
+  openProjectId: string | null;
+  /** 업무 방에서 보관함(완료한 프로젝트)을 보고 있는지 */
+  archiveOpen: boolean;
   view: "month" | "week";
   /** 월간 달력에 보이는 달 (1일) */
   month: Date;
@@ -41,6 +66,7 @@ interface AppState {
   tagFilter: string | null;
   form: FormState;
   periodForm: PeriodFormState;
+  projectForm: ProjectFormState;
 
   /** 구글 연동 상태. null 이면 아직 확인 전 */
   google: GoogleStatus | null;
@@ -57,11 +83,14 @@ interface AppState {
   /** "내 달력" 탭을 눌렀을 때 (F-32a) */
   pressCalendarTab: () => void;
   openWork: () => void;
+  openProject: (id: string | null) => void;
+  openArchive: (open: boolean) => void;
   openDay: (dateKey: string) => void;
   openDetail: (id: string | null) => void;
   setTagFilter: (tagId: string | null) => void;
   openForm: (form: FormState) => void;
   openPeriodForm: (form: PeriodFormState) => void;
+  openProjectForm: (form: ProjectFormState) => void;
 
   createTask: (input: TaskInput) => Promise<void>;
   updateTask: (id: string, input: TaskInput) => Promise<void>;
@@ -76,6 +105,17 @@ interface AppState {
   updatePeriod: (id: string, input: PeriodInput) => Promise<void>;
   deletePeriod: (id: string) => Promise<void>;
   saveSettings: (s: Settings) => Promise<void>;
+
+  createProject: (input: ProjectInput) => Promise<void>;
+  updateProject: (id: string, input: ProjectInput) => Promise<void>;
+  setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
+  deleteProject: (id: string) => Promise<void>;
+  createProjectTask: (projectId: string, title: string) => Promise<void>;
+  renameProjectTask: (id: string, title: string) => Promise<void>;
+  toggleProjectTask: (id: string) => Promise<void>;
+  deleteProjectTask: (id: string) => Promise<void>;
+  /** 한 프로젝트 안의 새 순서 */
+  reorderProjectTasks: (ids: string[]) => Promise<void>;
 
   createTag: (input: TagInput) => Promise<void>;
   updateTag: (id: string, input: TagInput) => Promise<void>;
@@ -100,11 +140,15 @@ export const useApp = create<AppState>((set, get) => {
     googleEvents: [],
     periods: [],
     dayOrders: {},
+    projects: [],
+    projectTasks: [],
     settings: { notificationsEnabled: true },
     loaded: false,
     error: null,
 
     tab: "calendar",
+    openProjectId: null,
+    archiveOpen: false,
     view: "month",
     month: startOfMonth(new Date()),
     selectedDate: todayKey(),
@@ -112,6 +156,7 @@ export const useApp = create<AppState>((set, get) => {
     tagFilter: null,
     form: null,
     periodForm: null,
+    projectForm: null,
 
     google: null,
     googleSkipped: globalThis.localStorage?.getItem("google-skip") === "1",
@@ -130,26 +175,31 @@ export const useApp = create<AppState>((set, get) => {
 
     load: async () => {
       try {
-        const [tasks, tags, settings, googleEvents, periods, dayOrderList] = await Promise.all([
+        const [tasks, tags, settings, googleEvents, periods, dayOrderList, projects, projectTasks] = await Promise.all([
           api.listTasks(),
           api.listTags(),
           api.getSettings(),
           api.listGoogleEvents(),
           api.listPeriods(),
           api.listDayOrders(),
+          api.listProjects(),
+          api.listProjectTasks(),
         ]);
-        const { detailId, tagFilter } = get();
+        const { detailId, tagFilter, openProjectId } = get();
         set({
           tasks,
           tags,
           settings,
           googleEvents,
           periods,
+          projects,
+          projectTasks,
           dayOrders: Object.fromEntries(dayOrderList.map((o) => [o.date, o.ids])),
           loaded: true,
           // 지워진 항목/태그를 가리키고 있으면 닫는다 (예: 구글 캘린더에서 삭제됨)
           detailId: detailId && tasks.some((t) => t.id === detailId) ? detailId : null,
           tagFilter: tagFilter && tags.some((t) => t.id === tagFilter) ? tagFilter : null,
+          openProjectId: openProjectId && projects.some((p) => p.id === openProjectId) ? openProjectId : null,
         });
       } catch (e) {
         get().showError(e);
@@ -168,7 +218,11 @@ export const useApp = create<AppState>((set, get) => {
         }
         return { tab: "calendar", view: "month", month: startOfMonth(new Date()), selectedDate: todayKey(), detailId: null };
       }),
-    openWork: () => set({ tab: "work", detailId: null }),
+    // 업무 방 탭을 누르면 언제나 대시보드부터 보여준다
+    openWork: () => set({ tab: "work", openProjectId: null, archiveOpen: false, detailId: null }),
+    // 보관함에서 연 프로젝트는 닫으면 보관함으로 돌아간다
+    openProject: (id) => set({ tab: "work", openProjectId: id }),
+    openArchive: (archiveOpen) => set({ tab: "work", archiveOpen, openProjectId: null }),
     openDay: (dateKey) =>
       set((s) => ({
         tab: "calendar",
@@ -181,6 +235,7 @@ export const useApp = create<AppState>((set, get) => {
     setTagFilter: (tagId) => set({ tagFilter: tagId }),
     openForm: (form) => set({ form }),
     openPeriodForm: (periodForm) => set({ periodForm }),
+    openProjectForm: (projectForm) => set({ projectForm }),
 
     createTask: (input) => mutate(() => api.createTask(input)),
     updateTask: (id, input) => mutate(() => api.updateTask(id, input)),
@@ -223,6 +278,29 @@ export const useApp = create<AppState>((set, get) => {
     updatePeriod: (id, input) => mutate(() => api.updatePeriod(id, input)),
     deletePeriod: (id) => mutate(() => api.deletePeriod(id)),
     saveSettings: (settings) => mutate(() => api.saveSettings(settings)),
+
+    createProject: (input) => mutate(() => api.createProject(input)),
+    updateProject: (id, input) => mutate(() => api.updateProject(id, input)),
+    setProjectStatus: (id, status) => mutate(() => api.setProjectStatus(id, status)),
+    deleteProject: (id) => mutate(() => api.deleteProject(id)),
+    createProjectTask: (projectId, title) => mutate(() => api.createProjectTask(projectId, title)),
+    renameProjectTask: (id, title) => mutate(() => api.renameProjectTask(id, title)),
+    toggleProjectTask: (id) => {
+      const task = get().projectTasks.find((t) => t.id === id);
+      if (!task) return Promise.resolve();
+      // 체크박스가 바로 반응하도록 먼저 화면을 바꾼다
+      set((s) => ({ projectTasks: s.projectTasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) }));
+      return mutate(() => api.setProjectTaskDone(id, !task.done));
+    },
+    deleteProjectTask: (id) => mutate(() => api.deleteProjectTask(id)),
+    reorderProjectTasks: (ids) => {
+      // 끌어 놓은 순서가 바로 보이도록 먼저 바꾼다
+      const order = new Map(ids.map((id, i) => [id, i + 1]));
+      set((s) => ({
+        projectTasks: s.projectTasks.map((t) => (order.has(t.id) ? { ...t, sortOrder: order.get(t.id)! } : t)),
+      }));
+      return mutate(() => api.reorderProjectTasks(ids));
+    },
 
     createTag: (input) => mutate(() => api.createTag(input)),
     updateTag: (id, input) => mutate(() => api.updateTag(id, input)),
@@ -310,4 +388,34 @@ export function fullDayOrder(date: string, s: Pick<AppState, "tasks" | "googleEv
     googleEventsOn(s.googleEvents, date),
     s.dayOrders[date],
   ).map((x) => x.id);
+}
+
+// ───────────────────────── 업무 방 ─────────────────────────
+
+/** 대시보드에 보일 프로젝트: 진행 중 먼저, 그다음 보류 (F-36). 완료는 보관함으로 */
+export function dashboardProjects(projects: Project[]): Project[] {
+  const rank = (p: Project) => (p.status === "active" ? 0 : 1);
+  return projects.filter((p) => p.status !== "done").sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+}
+
+/** 보관함: 완료한 프로젝트, 최근에 완료한 것부터 (F-37) */
+export function archivedProjects(projects: Project[]): Project[] {
+  return projects
+    .filter((p) => p.status === "done")
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+}
+
+/** 한 프로젝트의 하위 할 일 (순서대로) */
+export function tasksOfProject(projectTasks: ProjectTask[], projectId: string): ProjectTask[] {
+  return projectTasks.filter((t) => t.projectId === projectId).sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** 다음 할 일: 순서상 맨 위의 안 끝난 하위 할 일 (F-40) */
+export function nextTaskOf(tasks: ProjectTask[]): ProjectTask | undefined {
+  return tasks.find((t) => !t.done);
+}
+
+/** 진행률: 완료한 수 / 전체 수 (F-41) */
+export function progressOf(tasks: ProjectTask[]): { done: number; total: number } {
+  return { done: tasks.filter((t) => t.done).length, total: tasks.length };
 }

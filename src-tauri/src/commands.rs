@@ -7,7 +7,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
-use crate::models::{DayOrder, GoogleEvent, Period, PeriodInput, Settings, Tag, TagInput, Task, TaskInput};
+use crate::models::{
+    DayOrder, GoogleEvent, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
+};
+use crate::projects;
 use crate::repo;
 use crate::sync::{outbox, SyncHandle};
 
@@ -140,6 +143,86 @@ pub fn update_period(app: AppHandle, db: State<'_, Db>, id: String, input: Perio
 #[tauri::command]
 pub fn delete_period(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
     repo::delete_period(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+// ───────────────────────── 업무 방 ─────────────────────────
+
+#[tauri::command]
+pub fn list_projects(db: State<'_, Db>) -> AppResult<Vec<Project>> {
+    projects::list_projects(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_project(app: AppHandle, db: State<'_, Db>, input: ProjectInput) -> AppResult<Project> {
+    let p = projects::create_project(&db.conn(), input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn update_project(app: AppHandle, db: State<'_, Db>, id: String, input: ProjectInput) -> AppResult<Project> {
+    let p = projects::update_project(&db.conn(), &id, input)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn set_project_status(app: AppHandle, db: State<'_, Db>, id: String, status: String) -> AppResult<Project> {
+    let p = projects::set_project_status(&db.conn(), &id, &status)?;
+    notify_changed(&app);
+    Ok(p)
+}
+
+#[tauri::command]
+pub fn delete_project(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    projects::delete_project(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_project_tasks(db: State<'_, Db>) -> AppResult<Vec<ProjectTask>> {
+    projects::list_project_tasks(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_project_task(app: AppHandle, db: State<'_, Db>, project_id: String, title: String) -> AppResult<ProjectTask> {
+    let t = projects::create_project_task(&db.conn(), &project_id, &title)?;
+    notify_changed(&app);
+    Ok(t)
+}
+
+#[tauri::command]
+pub fn rename_project_task(app: AppHandle, db: State<'_, Db>, id: String, title: String) -> AppResult<ProjectTask> {
+    let t = projects::rename_project_task(&db.conn(), &id, &title)?;
+    notify_changed(&app);
+    Ok(t)
+}
+
+#[tauri::command]
+pub fn set_project_task_done(app: AppHandle, db: State<'_, Db>, id: String, done: bool) -> AppResult<ProjectTask> {
+    let t = projects::set_project_task_done(&db.conn(), &id, done)?;
+    notify_changed(&app);
+    Ok(t)
+}
+
+#[tauri::command]
+pub fn delete_project_task(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    projects::delete_project_task(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_project_tasks(app: AppHandle, db: State<'_, Db>, ids: Vec<String>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        projects::reorder_project_tasks(&tx, &ids)?;
+        tx.commit()?;
+    }
     notify_changed(&app);
     Ok(())
 }

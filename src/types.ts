@@ -72,6 +72,43 @@ export interface PeriodInput {
   tagId: string | null;
 }
 
+export type ProjectStatus = "active" | "paused" | "done";
+
+/** 업무 방의 프로젝트 (F-34) */
+export interface Project {
+  id: string;
+  name: string;
+  tagId: string | null;
+  /** 한 줄 목표 */
+  goal: string;
+  /** 진행 중 / 보류 / 완료(보관함) */
+  status: ProjectStatus;
+  /** YYYY-MM-DD */
+  deadline: string | null;
+  sortOrder: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProjectInput {
+  name: string;
+  tagId: string | null;
+  goal: string;
+  deadline: string | null;
+}
+
+/** 프로젝트의 하위 할 일 (F-39). 날짜·시간이 없다 */
+export interface ProjectTask {
+  id: string;
+  projectId: string;
+  title: string;
+  done: boolean;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface GoogleStatus {
   /** OAuth 클라이언트 ID 가 들어간 채로 빌드됐는지 */
   configured: boolean;
