@@ -5,12 +5,28 @@ import App from "./App";
 import { mockBackend } from "./api/mock";
 import { useApp } from "./store";
 import { todayKey } from "./lib/dates";
+import type { Project } from "./types";
+
+const project = (id: string, name: string, extra: Partial<Project> = {}): Project => ({
+  id,
+  name,
+  tagId: null,
+  goal: "",
+  status: "active",
+  deadline: null,
+  sortOrder: 1,
+  completedAt: null,
+  createdAt: "",
+  updatedAt: "",
+  ...extra,
+});
 
 beforeEach(() => {
   mockBackend.reset();
   useApp.setState({
     tab: "calendar",
     openProjectId: null,
+    archiveOpen: false,
     view: "month",
     detailId: null,
     tagFilter: null,
@@ -141,5 +157,46 @@ describe("업무 방", () => {
 
     await user.click(screen.getByRole("button", { name: "자세히 구상 삭제" }));
     expect(await screen.findByText(/프로젝트 안에서 할 일을 여기에 모아요/)).toBeInTheDocument();
+  });
+
+  it("완료하면 보관함으로 가고, 다시 진행하면 대시보드로 돌아온다 (F-36, F-37)", async () => {
+    mockBackend.reset({ projects: [project("p1", "Ceph"), project("p2", "운영체제", { sortOrder: 2 })] });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+    await user.click(screen.getByRole("radio", { name: "완료" }));
+    expect(await screen.findByText(/보관함에 있어요/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
+    expect(screen.queryByRole("button", { name: "Ceph 열기" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "운영체제 열기" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "보관함 1" }));
+    const archive = screen.getByRole("list", { name: "완료한 프로젝트" });
+    expect(within(archive).getByText("Ceph")).toBeInTheDocument();
+    await user.click(within(archive).getByRole("button", { name: "다시 진행" }));
+    expect(await screen.findByText("아직 완료한 프로젝트가 없어요.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
+    expect(screen.getByRole("button", { name: "Ceph 열기" })).toBeInTheDocument();
+  });
+
+  it("보류한 프로젝트는 진행 중 뒤에 보류 표시와 함께 나온다", async () => {
+    mockBackend.reset({
+      projects: [project("p1", "A", { status: "paused" }), project("p2", "B", { sortOrder: 2 })],
+    });
+    await openWorkRoom();
+    const list = await screen.findByRole("list", { name: "프로젝트 목록" });
+    const names = within(list).getAllByRole("button").map((el) => el.getAttribute("aria-label"));
+    expect(names).toEqual(["B 열기", "A 열기"]);
+    expect(within(list).getByText("보류")).toBeInTheDocument();
+  });
+
+  it("보관함에서 직접 지울 수 있다", async () => {
+    mockBackend.reset({ projects: [project("p1", "끝난 일", { status: "done", completedAt: "2026-12-01T00:00:00Z" })] });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "보관함 1" }));
+    await user.click(screen.getByRole("button", { name: "삭제" }));
+    await user.click(screen.getByRole("button", { name: "삭제" }));
+    expect(await screen.findByText("아직 완료한 프로젝트가 없어요.")).toBeInTheDocument();
   });
 });

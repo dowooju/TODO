@@ -70,6 +70,24 @@ pub fn update_project(conn: &Connection, id: &str, input: ProjectInput) -> AppRe
     get_project(conn, id)
 }
 
+/// 상태 바꾸기 (F-36, F-37). 완료하면 보관함으로 가고 완료 시각을 남긴다. 되돌리면 지운다.
+pub fn set_project_status(conn: &Connection, id: &str, status: &str) -> AppResult<Project> {
+    if !matches!(status, "active" | "paused" | "done") {
+        return Err(AppError::Invalid(format!("알 수 없는 상태입니다: {status}")));
+    }
+    let before = get_project(conn, id)?;
+    if before.status == status {
+        return Ok(before);
+    }
+    let ts = now();
+    let completed_at = (status == "done").then(|| ts.clone());
+    conn.execute(
+        "UPDATE projects SET status = ?2, completed_at = ?3, updated_at = ?4 WHERE id = ?1",
+        params![id, status, completed_at, ts],
+    )?;
+    get_project(conn, id)
+}
+
 pub fn delete_project(conn: &Connection, id: &str) -> AppResult<()> {
     let n = conn.execute("DELETE FROM projects WHERE id = ?1", [id])?;
     if n == 0 {
@@ -224,6 +242,26 @@ mod tests {
         let p = create_project(&conn, i).unwrap();
         crate::repo::delete_tag(&conn, "tag-job").unwrap();
         assert_eq!(get_project(&conn, &p.id).unwrap().tag_id, None);
+    }
+
+    #[test]
+    fn status_moves_between_dashboard_and_archive() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn();
+        let p = create_project(&conn, input("A")).unwrap();
+        assert!(matches!(set_project_status(&conn, &p.id, "gone"), Err(AppError::Invalid(_))));
+
+        let paused = set_project_status(&conn, &p.id, "paused").unwrap();
+        assert_eq!(paused.status, "paused");
+        assert_eq!(paused.completed_at, None);
+
+        let done = set_project_status(&conn, &p.id, "done").unwrap();
+        assert!(done.completed_at.is_some());
+        // 같은 상태로 다시 바꿔도 완료 시각은 그대로
+        assert_eq!(set_project_status(&conn, &p.id, "done").unwrap().completed_at, done.completed_at);
+
+        let back = set_project_status(&conn, &p.id, "active").unwrap();
+        assert_eq!(back.completed_at, None);
     }
 
     #[test]

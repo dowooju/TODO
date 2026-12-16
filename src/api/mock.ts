@@ -179,6 +179,12 @@ const handlers: Record<string, Handler> = {
     return project;
   },
   update_project: ({ id, input }) => Object.assign(getProject(id), normalizeProject(input), { updatedAt: now() }),
+  set_project_status: ({ id, status }) => {
+    const p = getProject(id);
+    if (p.status === status) return p;
+    const ts = now();
+    return Object.assign(p, { status, completedAt: status === "done" ? ts : null, updatedAt: ts });
+  },
   delete_project: ({ id }) => {
     getProject(id);
     data.projects = (data.projects ?? []).filter((p) => p.id !== id);

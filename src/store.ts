@@ -9,6 +9,7 @@ import type {
   PeriodInput,
   Project,
   ProjectInput,
+  ProjectStatus,
   ProjectTask,
   Settings,
   Tag,
@@ -52,6 +53,8 @@ interface AppState {
   tab: "calendar" | "work";
   /** 업무 방에서 열어 둔 프로젝트 상세. null 이면 대시보드 */
   openProjectId: string | null;
+  /** 업무 방에서 보관함(완료한 프로젝트)을 보고 있는지 */
+  archiveOpen: boolean;
   view: "month" | "week";
   /** 월간 달력에 보이는 달 (1일) */
   month: Date;
@@ -81,6 +84,7 @@ interface AppState {
   pressCalendarTab: () => void;
   openWork: () => void;
   openProject: (id: string | null) => void;
+  openArchive: (open: boolean) => void;
   openDay: (dateKey: string) => void;
   openDetail: (id: string | null) => void;
   setTagFilter: (tagId: string | null) => void;
@@ -104,6 +108,7 @@ interface AppState {
 
   createProject: (input: ProjectInput) => Promise<void>;
   updateProject: (id: string, input: ProjectInput) => Promise<void>;
+  setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   createProjectTask: (projectId: string, title: string) => Promise<void>;
   renameProjectTask: (id: string, title: string) => Promise<void>;
@@ -143,6 +148,7 @@ export const useApp = create<AppState>((set, get) => {
 
     tab: "calendar",
     openProjectId: null,
+    archiveOpen: false,
     view: "month",
     month: startOfMonth(new Date()),
     selectedDate: todayKey(),
@@ -213,8 +219,10 @@ export const useApp = create<AppState>((set, get) => {
         return { tab: "calendar", view: "month", month: startOfMonth(new Date()), selectedDate: todayKey(), detailId: null };
       }),
     // 업무 방 탭을 누르면 언제나 대시보드부터 보여준다
-    openWork: () => set({ tab: "work", openProjectId: null, detailId: null }),
+    openWork: () => set({ tab: "work", openProjectId: null, archiveOpen: false, detailId: null }),
+    // 보관함에서 연 프로젝트는 닫으면 보관함으로 돌아간다
     openProject: (id) => set({ tab: "work", openProjectId: id }),
+    openArchive: (archiveOpen) => set({ tab: "work", archiveOpen, openProjectId: null }),
     openDay: (dateKey) =>
       set((s) => ({
         tab: "calendar",
@@ -273,6 +281,7 @@ export const useApp = create<AppState>((set, get) => {
 
     createProject: (input) => mutate(() => api.createProject(input)),
     updateProject: (id, input) => mutate(() => api.updateProject(id, input)),
+    setProjectStatus: (id, status) => mutate(() => api.setProjectStatus(id, status)),
     deleteProject: (id) => mutate(() => api.deleteProject(id)),
     createProjectTask: (projectId, title) => mutate(() => api.createProjectTask(projectId, title)),
     renameProjectTask: (id, title) => mutate(() => api.renameProjectTask(id, title)),
@@ -382,6 +391,19 @@ export function fullDayOrder(date: string, s: Pick<AppState, "tasks" | "googleEv
 }
 
 // ───────────────────────── 업무 방 ─────────────────────────
+
+/** 대시보드에 보일 프로젝트: 진행 중 먼저, 그다음 보류 (F-36). 완료는 보관함으로 */
+export function dashboardProjects(projects: Project[]): Project[] {
+  const rank = (p: Project) => (p.status === "active" ? 0 : 1);
+  return projects.filter((p) => p.status !== "done").sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+}
+
+/** 보관함: 완료한 프로젝트, 최근에 완료한 것부터 (F-37) */
+export function archivedProjects(projects: Project[]): Project[] {
+  return projects
+    .filter((p) => p.status === "done")
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+}
 
 /** 한 프로젝트의 하위 할 일 (순서대로) */
 export function tasksOfProject(projectTasks: ProjectTask[], projectId: string): ProjectTask[] {

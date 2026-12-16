@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import { fullDateLabel } from "../lib/dates";
 import { paletteOf } from "../lib/tagColors";
 import { useApp } from "../store";
+import type { ProjectStatus } from "../types";
 import { btnOutline } from "./common";
 import { ProjectTaskList } from "./ProjectTaskList";
 
 /** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일, 오른쪽 링크 모음·작업 메모 */
 export function ProjectDetail({ projectId }: { projectId: string }) {
-  const { projects, tags, openProject, openProjectForm } = useApp();
+  const { projects, tags, openProject, openProjectForm, setProjectStatus, archiveOpen } = useApp();
   const project = projects.find((p) => p.id === projectId);
   if (!project) return null;
   const tag = tags.find((t) => t.id === project.tagId);
@@ -22,7 +23,7 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         <button
           type="button"
           onClick={() => openProject(null)}
-          aria-label="업무 방으로 돌아가기"
+          aria-label={archiveOpen ? "보관함으로 돌아가기" : "업무 방으로 돌아가기"}
           className="mt-0.5 rounded-md px-1.5 text-lg text-gray-500 hover:bg-white/60 hover:text-gray-800"
         >
           ←
@@ -38,7 +39,11 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           </h2>
           {project.goal && <p className="mt-1 text-sm text-gray-600">{project.goal}</p>}
           {project.deadline && <p className="mt-1 text-xs text-gray-500">마감일 {fullDateLabel(project.deadline)}</p>}
+          {project.status === "done" && (
+            <p className="mt-1 text-xs font-semibold text-brand-500">완료한 프로젝트예요. 보관함에 있어요.</p>
+          )}
         </div>
+        <StatusSwitch status={project.status} onChange={(s) => setProjectStatus(projectId, s)} />
         <button type="button" className={`${btnOutline} py-1.5 text-sm`} onClick={() => openProjectForm({ mode: "edit", projectId })}>
           수정
         </button>
@@ -58,6 +63,34 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
         </div>
       </div>
     </section>
+  );
+}
+
+const STATUS_LABELS: [ProjectStatus, string][] = [
+  ["active", "진행 중"],
+  ["paused", "보류"],
+  ["done", "완료"],
+];
+
+/** 진행 중 / 보류 / 완료 (F-36). 완료하면 보관함으로 간다 (F-37) */
+function StatusSwitch({ status, onChange }: { status: ProjectStatus; onChange: (s: ProjectStatus) => void }) {
+  return (
+    <div role="radiogroup" aria-label="상태" className="flex shrink-0 rounded-full bg-white/70 p-0.5 text-sm">
+      {STATUS_LABELS.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="radio"
+          aria-checked={status === value}
+          onClick={() => onChange(value)}
+          className={`rounded-full px-3 py-1 font-semibold transition-colors ${
+            status === value ? "bg-brand-400 text-white" : "text-gray-500 hover:text-gray-800"
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 

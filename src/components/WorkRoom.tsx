@@ -1,6 +1,7 @@
 import { paletteOf } from "../lib/tagColors";
-import { nextTaskOf, tasksOfProject, useApp } from "../store";
+import { archivedProjects, dashboardProjects, nextTaskOf, tasksOfProject, useApp } from "../store";
 import type { Project } from "../types";
+import { Archive } from "./Archive";
 import { ProjectDetail } from "./ProjectDetail";
 import { Progress } from "./ProjectTaskList";
 
@@ -9,12 +10,22 @@ import { Progress } from "./ProjectTaskList";
  * 지금은 단순한 카드 목록이다. 크기를 바꿀 수 있는 위젯 격자는 feat/version2-dashboard 에서 만든다.
  */
 export function WorkRoom() {
-  const { projects, openProjectId, openProjectForm } = useApp();
+  const { projects: all, openProjectId, archiveOpen, openProjectForm, openArchive } = useApp();
   if (openProjectId) return <ProjectDetail projectId={openProjectId} />;
+  if (archiveOpen) return <Archive />;
+  const projects = dashboardProjects(all);
+  const archivedCount = archivedProjects(all).length;
 
   return (
     <section aria-label="업무 방" className="flex h-full flex-col">
       <div className="mb-4 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => openArchive(true)}
+          className="rounded-full border border-brand-300 bg-white px-4 py-1.5 text-sm font-semibold text-brand-500 hover:bg-brand-50"
+        >
+          보관함{archivedCount > 0 && ` ${archivedCount}`}
+        </button>
         <button
           type="button"
           onClick={() => openProjectForm({ mode: "create" })}
@@ -55,10 +66,15 @@ function ProjectCard({ project }: { project: Project }) {
       type="button"
       aria-label={`${project.name} 열기`}
       onClick={() => openProject(project.id)}
-      className="flex h-44 w-full flex-col rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md"
+      className={`flex h-44 w-full flex-col rounded-xl border p-4 text-left shadow-sm transition hover:shadow-md ${
+        project.status === "paused" ? "opacity-60" : ""
+      }`}
       style={{ background: palette.bg, borderColor: palette.border }}
     >
       <span className="flex min-w-0 items-baseline gap-1.5">
+        {project.status === "paused" && (
+          <span className="shrink-0 self-center rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-gray-500">보류</span>
+        )}
         {tag && (
           <span className="shrink-0 text-sm font-bold" style={{ color: palette.text }}>
             [{tag.name}]
