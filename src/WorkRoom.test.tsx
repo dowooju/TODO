@@ -218,4 +218,21 @@ describe("업무 방", () => {
     expect(screen.getByRole("textbox", { name: "메모" })).toHaveValue("발표는 1월 말\n- 슬라이드는 드라이브에");
     expect((await mockBackend.call<{ memo: string }[]>("list_projects"))[0].memo).toBe("발표는 1월 말\n- 슬라이드는 드라이브에");
   });
+
+  it("메모를 크게 보고, 쓰던 글을 그대로 이어 쓴 뒤 작게 돌아온다", async () => {
+    mockBackend.reset({ projects: [project("p1", "Ceph", { memo: "처음 메모" })] });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+    const memo = screen.getByRole("textbox", { name: "메모" });
+    await user.type(memo, " 이어서");
+
+    await user.click(screen.getByRole("button", { name: "메모 크게 보기" }));
+    expect(screen.getByRole("region", { name: "메모" }).className).toContain("absolute");
+    // 같은 칸이 커진 것이라 쓰던 글이 그대로 있다
+    expect(screen.getByRole("textbox", { name: "메모" })).toHaveValue("처음 메모 이어서");
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "메모 크게 보기" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "메모" }).className).not.toContain("absolute");
+  });
 });
