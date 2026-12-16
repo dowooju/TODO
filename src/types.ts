@@ -81,6 +81,8 @@ export interface Project {
   tagId: string | null;
   /** 한 줄 목표 */
   goal: string;
+  /** 자유 메모 (F-63) */
+  memo: string;
   /** 진행 중 / 보류 / 완료(보관함) */
   status: ProjectStatus;
   /** YYYY-MM-DD */

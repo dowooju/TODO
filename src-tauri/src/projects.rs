@@ -1,4 +1,4 @@
-//! 업무 방: 프로젝트 (F-34~F-38)와 하위 할 일 (F-39~F-41)
+//! 업무 방: 프로젝트 (F-34~F-38), 메모 (F-63), 하위 할 일 (F-39~F-41)
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use uuid::Uuid;
@@ -8,7 +8,7 @@ use crate::models::{Project, ProjectInput, ProjectTask};
 use crate::repo::{normalize_date, normalize_tag_id, normalize_title, now};
 
 const PROJECT_COLUMNS: &str =
-    "id, name, tag_id, goal, status, deadline, sort_order, completed_at, created_at, updated_at";
+    "id, name, tag_id, goal, memo, status, deadline, sort_order, completed_at, created_at, updated_at";
 
 fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -16,12 +16,13 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
         name: r.get(1)?,
         tag_id: r.get(2)?,
         goal: r.get(3)?,
-        status: r.get(4)?,
-        deadline: r.get(5)?,
-        sort_order: r.get(6)?,
-        completed_at: r.get(7)?,
-        created_at: r.get(8)?,
-        updated_at: r.get(9)?,
+        memo: r.get(4)?,
+        status: r.get(5)?,
+        deadline: r.get(6)?,
+        sort_order: r.get(7)?,
+        completed_at: r.get(8)?,
+        created_at: r.get(9)?,
+        updated_at: r.get(10)?,
     })
 }
 
@@ -66,6 +67,16 @@ pub fn update_project(conn: &Connection, id: &str, input: ProjectInput) -> AppRe
     conn.execute(
         "UPDATE projects SET name = ?2, tag_id = ?3, goal = ?4, deadline = ?5, updated_at = ?6 WHERE id = ?1",
         params![id, name, tag_id, goal, deadline, now()],
+    )?;
+    get_project(conn, id)
+}
+
+/// 메모 저장 (F-63). 앞뒤 공백도 그대로 둔다 (쓰는 중에 자동 저장되므로)
+pub fn set_project_memo(conn: &Connection, id: &str, memo: &str) -> AppResult<Project> {
+    get_project(conn, id)?;
+    conn.execute(
+        "UPDATE projects SET memo = ?2, updated_at = ?3 WHERE id = ?1",
+        params![id, memo, now()],
     )?;
     get_project(conn, id)
 }
@@ -242,6 +253,19 @@ mod tests {
         let p = create_project(&conn, i).unwrap();
         crate::repo::delete_tag(&conn, "tag-job").unwrap();
         assert_eq!(get_project(&conn, &p.id).unwrap().tag_id, None);
+    }
+
+    #[test]
+    fn memo_is_saved_and_kept_on_update() {
+        let db = Db::open_in_memory().unwrap();
+        let conn = db.conn();
+        let p = create_project(&conn, input("A")).unwrap();
+        assert_eq!(p.memo, "");
+        set_project_memo(&conn, &p.id, "아이디어\n- 발표 자료는 드라이브에").unwrap();
+        // 이름·태그를 고쳐도 메모는 그대로
+        let p = update_project(&conn, &p.id, input("A2")).unwrap();
+        assert_eq!(p.memo, "아이디어\n- 발표 자료는 드라이브에");
+        assert!(matches!(set_project_memo(&conn, "없음", "x"), Err(AppError::NotFound(_))));
     }
 
     #[test]

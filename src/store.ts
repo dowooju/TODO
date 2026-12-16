@@ -108,6 +108,7 @@ interface AppState {
 
   createProject: (input: ProjectInput) => Promise<void>;
   updateProject: (id: string, input: ProjectInput) => Promise<void>;
+  setProjectMemo: (id: string, memo: string) => Promise<void>;
   setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   createProjectTask: (projectId: string, title: string) => Promise<void>;
@@ -281,6 +282,17 @@ export const useApp = create<AppState>((set, get) => {
 
     createProject: (input) => mutate(() => api.createProject(input)),
     updateProject: (id, input) => mutate(() => api.updateProject(id, input)),
+    setProjectMemo: (id, memo) => {
+      // 쓰는 중에 저장되므로 화면은 바로 바꿔 두고, 실패했을 때만 다시 불러온다
+      set((s) => ({ projects: s.projects.map((p) => (p.id === id ? { ...p, memo } : p)) }));
+      return api.setProjectMemo(id, memo).then(
+        () => undefined,
+        async (e) => {
+          get().showError(e);
+          await get().load();
+        },
+      );
+    },
     setProjectStatus: (id, status) => mutate(() => api.setProjectStatus(id, status)),
     deleteProject: (id) => mutate(() => api.deleteProject(id)),
     createProjectTask: (projectId, title) => mutate(() => api.createProjectTask(projectId, title)),

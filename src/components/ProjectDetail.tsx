@@ -3,6 +3,7 @@ import { fullDateLabel } from "../lib/dates";
 import { paletteOf, type Palette } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { ProjectStatus } from "../types";
+import { ProjectMemo } from "./ProjectMemo";
 import { ProjectTaskList } from "./ProjectTaskList";
 
 /**
@@ -17,7 +18,7 @@ export function accentVars(palette: Palette): CSSProperties {
   } as CSSProperties;
 }
 
-/** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일, 오른쪽 링크 모음·작업 메모 */
+/** ⑤ 프로젝트 상세: 위에 프로젝트 정보, 왼쪽 하위 할 일·메모, 오른쪽 링크 모음·작업 기록 */
 export function ProjectDetail({ projectId }: { projectId: string }) {
   const { projects, tags, openProject, openProjectForm, setProjectStatus, archiveOpen } = useApp();
   const project = projects.find((p) => p.id === projectId);
@@ -65,15 +66,20 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-4">
-        <Panel title="하위 할 일">
-          <ProjectTaskList projectId={projectId} />
-        </Panel>
+        <div className="flex min-h-0 flex-col gap-4">
+          <Panel title="하위 할 일" grow={3}>
+            <ProjectTaskList projectId={projectId} />
+          </Panel>
+          <Panel title="메모" grow={2}>
+            <ProjectMemo key={projectId} projectId={projectId} initial={project.memo} />
+          </Panel>
+        </div>
         <div className="flex min-h-0 flex-col gap-4">
           <Panel title="링크 모음">
             <Placeholder>GitHub, 구글 드라이브 링크를 모아 둘 곳이에요. 곧 채워져요!</Placeholder>
           </Panel>
-          <Panel title="작업 메모">
-            <Placeholder>어디까지 했는지 적어 둘 곳이에요. 곧 채워져요!</Placeholder>
+          <Panel title="작업 기록">
+            <Placeholder>날짜별로 어디까지 했는지 남길 곳이에요. 곧 채워져요!</Placeholder>
           </Panel>
         </div>
       </div>
@@ -109,9 +115,13 @@ function StatusSwitch({ status, onChange }: { status: ProjectStatus; onChange: (
   );
 }
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
+export function Panel({ title, grow = 1, children }: { title: string; grow?: number; children: ReactNode }) {
   return (
-    <section aria-label={title} className="flex min-h-0 flex-1 flex-col rounded-xl border border-[#ece3e6] bg-white p-4">
+    <section
+      aria-label={title}
+      className="flex min-h-0 flex-col rounded-xl border border-[#ece3e6] bg-white p-4"
+      style={{ flex: `${grow} 1 0` }}
+    >
       <h3 className="mb-3 font-bold text-gray-800">{title}</h3>
       {children}
     </section>
