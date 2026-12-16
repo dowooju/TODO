@@ -24,7 +24,7 @@ export function LoginScreen() {
   return (
     <div className="flex h-full flex-col items-center justify-center bg-brand-50 px-6 text-center">
       <img src="/app-icon.svg" alt="" className="mb-6 h-20 w-20" />
-      <h1 className="text-2xl font-bold text-gray-800">내 달력</h1>
+      <h1 className="text-2xl font-bold text-gray-800">TODO</h1>
       <p className="mt-3 max-w-sm text-sm leading-6 text-gray-600">
         구글 캘린더와 연결해서 시작해요.
         <br />
