@@ -1,4 +1,4 @@
-/** 링크 모음 아이콘 (F-50): 주소를 보고 종류를 고른다 */
+/** 링크 모음 아이콘 (F-50): 주소를 보고 종류를 고른다. 그 밖의 사이트는 첫 글자 동그라미 */
 
 export type LinkKind = "github" | "drive" | "notion" | "link";
 
@@ -31,6 +31,33 @@ export function isValidLinkUrl(url: string): boolean {
   const u = url.trim();
   const rest = u.replace(/^https?:\/\//i, "");
   return rest !== u && rest.length > 0 && !rest.startsWith("/") && !/\s/.test(u);
+}
+
+/** 주소의 사이트 이름: "www.youtube.com" → "youtube.com" */
+export function siteName(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase().replace(/^(www|m)\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/** 그 밖의 사이트: 사이트 이름의 첫 글자를, 사이트마다 정해진 색 동그라미에 쓴다 (예: youtube.com → 빨간 Y) */
+const BADGE_COLORS = ["#e05a5a", "#e08a3c", "#c9a227", "#4f9d4a", "#2f9e8f", "#3a7bd5", "#6a5acd", "#b4549a", "#d9534f"];
+
+function SiteBadge({ url, className }: { url: string; className: string }) {
+  const site = siteName(url);
+  let hash = 0;
+  for (const ch of site) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const letter = (site.match(/[a-z0-9가-힣]/i)?.[0] ?? "?").toUpperCase();
+  return (
+    <svg viewBox="0 0 16 16" className={className} role="img" aria-label={site}>
+      <circle cx="8" cy="8" r="8" fill={BADGE_COLORS[hash % BADGE_COLORS.length]} />
+      <text x="8" y="11.6" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#fff" fontFamily="system-ui, sans-serif">
+        {letter}
+      </text>
+    </svg>
+  );
 }
 
 export function LinkIcon({ url, className = "h-4 w-4" }: { url: string; className?: string }) {
@@ -66,17 +93,6 @@ export function LinkIcon({ url, className = "h-4 w-4" }: { url: string; classNam
         </svg>
       );
     default:
-      return (
-        <svg viewBox="0 0 16 16" className={className} role="img" aria-label={label}>
-          <circle cx="8" cy="8" r="8" fill="#e8e3e5" />
-          <path
-            d="M7 9a2.2 2.2 0 0 0 3.1 0l1.6-1.6a2.2 2.2 0 0 0-3.1-3.1l-.5.5M9 7a2.2 2.2 0 0 0-3.1 0L4.3 8.6a2.2 2.2 0 0 0 3.1 3.1l.5-.5"
-            fill="none"
-            stroke="#6b6468"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
+      return <SiteBadge url={url} className={className} />;
   }
 }
