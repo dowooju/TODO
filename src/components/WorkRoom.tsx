@@ -8,6 +8,7 @@ import {
   dashboardProjects,
   layoutOf,
   lastWorkDateOf,
+  linksOfProject,
   nextTaskOf,
   notesOfProject,
   tasksOfProject,
@@ -15,6 +16,7 @@ import {
 } from "../store";
 import type { Project } from "../types";
 import { Archive } from "./Archive";
+import { LinkIcon, linkTitle } from "./LinkIcon";
 import { ProjectDetail } from "./ProjectDetail";
 import { Progress } from "./ProjectTaskList";
 
@@ -222,6 +224,8 @@ function Dashboard({ projects }: { projects: Project[] }) {
                   }
                 }}
               />
+              {/* 2x2 이상: 링크 아이콘. 카드 버튼 안에 버튼을 넣을 수 없어 카드 위에 겹쳐 둔다 */}
+              {rect.w >= 2 && rect.h >= 2 && !dragging && <CardLinks projectId={p.id} />}
               {/* 오른쪽 아래 손잡이를 끌어 크기를 바꾼다 (F-59) */}
               <span
                 aria-hidden
@@ -238,6 +242,32 @@ function Dashboard({ projects }: { projects: Project[] }) {
         })}
       </ul>
     </div>
+  );
+}
+
+/** 카드에 보여줄 링크 아이콘 수 */
+const CARD_LINKS = 5;
+
+/** 2x2 이상 카드의 오른쪽 위 링크 아이콘. 누르면 바로 브라우저로 연다 (F-51) */
+function CardLinks({ projectId }: { projectId: string }) {
+  const { projectLinks, openLink } = useApp();
+  const links = linksOfProject(projectLinks, projectId).slice(0, CARD_LINKS);
+  if (links.length === 0) return null;
+  return (
+    <span className="absolute right-3 top-3 flex gap-1" aria-label="링크">
+      {links.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          title={linkTitle(l.name, l.url)}
+          aria-label={`${linkTitle(l.name, l.url)} 열기`}
+          onClick={() => openLink(l.url)}
+          className="rounded-full bg-white/80 p-1 shadow-sm hover:bg-white"
+        >
+          <LinkIcon url={l.url} className="h-3.5 w-3.5" />
+        </button>
+      ))}
+    </span>
   );
 }
 
@@ -270,7 +300,7 @@ function ProjectCard({
   onPointerDown: (e: ReactPointerEvent) => void;
   onClickCapture: (e: ReactMouseEvent) => void;
 }) {
-  const { tags, projectTasks, projectNotes, openProject } = useApp();
+  const { tags, projectTasks, projectNotes, projectLinks, openProject } = useApp();
   const tag = tags.find((t) => t.id === project.tagId);
   const tasks = tasksOfProject(projectTasks, project.id);
   const next = nextTaskOf(tasks);
@@ -284,6 +314,8 @@ function ProjectCard({
   const flat = size.h === 1 && size.w >= 2;
   /** 가로 한 칸(1x2, 1x3): 마지막 작업 날짜와 마감일을 한 줄에 못 넣어 두 줄로 쓴다 */
   const narrow = size.w === 1;
+  // 오른쪽 위 링크 아이콘(CardLinks)에 글자가 가리지 않게 비워 둘 너비
+  const linkRoom = showMore ? Math.min(linksOfProject(projectLinks, project.id).length, CARD_LINKS) * 24 : 0;
   const latestNote = size.w === 3 && size.h === 3 ? notesOfProject(projectNotes, project.id)[0] : undefined;
   const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
   const nextTitle = next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>;
@@ -326,12 +358,18 @@ function ProjectCard({
       ) : (
         <>
           {(tag || project.status === "paused") && (
-            <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">{badges}</span>
+            <span
+              className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+              style={{ paddingRight: linkRoom }}
+            >
+              {badges}
+            </span>
           )}
           <span
             className={`mt-0.5 shrink-0 font-bold leading-snug text-gray-800 ${
               showNext && !narrow ? "line-clamp-1 text-[15px]" : "line-clamp-2 text-sm"
             }`}
+            style={{ paddingRight: linkRoom }}
           >
             {project.name}
           </span>

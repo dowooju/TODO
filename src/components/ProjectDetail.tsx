@@ -3,6 +3,7 @@ import { fullDateLabel } from "../lib/dates";
 import { paletteOf, type Palette } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { ProjectStatus } from "../types";
+import { ProjectLinks } from "./ProjectLinks";
 import { ProjectMemo } from "./ProjectMemo";
 import { ProjectNotes } from "./ProjectNotes";
 import { ProjectTaskList } from "./ProjectTaskList";
@@ -27,9 +28,12 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const [memoBig, setMemoBig] = useState(false);
   /** 작업 기록 쓰기 칸이 열려 있는지 */
   const [writingNote, setWritingNote] = useState(false);
+  /** 링크 추가 칸이 열려 있는지 */
+  const [addingLink, setAddingLink] = useState(false);
   useEffect(() => {
     setMemoBig(false);
     setWritingNote(false);
+    setAddingLink(false);
   }, [projectId]);
   useEffect(() => {
     if (!memoBig) return;
@@ -106,8 +110,22 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           </Panel>
         </div>
         <div className="flex min-h-0 flex-col gap-4">
-          <Panel title="링크 모음">
-            <Placeholder>GitHub, 구글 드라이브 링크를 모아 둘 곳이에요. 곧 채워져요!</Placeholder>
+          <Panel
+            title="링크 모음"
+            grow={2}
+            action={
+              !addingLink && (
+                <button
+                  type="button"
+                  onClick={() => setAddingLink(true)}
+                  className="rounded-full px-2.5 py-0.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                >
+                  + 링크 추가
+                </button>
+              )
+            }
+          >
+            <ProjectLinks projectId={projectId} adding={addingLink} onAddingChange={setAddingLink} />
           </Panel>
           <Panel
             title="작업 기록"
@@ -190,8 +208,4 @@ export function Panel({
       {children}
     </section>
   );
-}
-
-function Placeholder({ children }: { children: ReactNode }) {
-  return <p className="flex flex-1 items-center justify-center text-center text-sm text-gray-400">{children}</p>;
 }

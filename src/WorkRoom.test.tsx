@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { mockBackend } from "./api/mock";
 import { useApp } from "./store";
@@ -365,5 +365,52 @@ describe("업무 방", () => {
     const card = await screen.findByRole("button", { name: "Ceph 열기" });
     expect(within(card).getByTitle("가장 최근 작업 기록")).toHaveTextContent("새 기록");
     expect(within(card).queryByText("옛 기록")).not.toBeInTheDocument();
+  });
+
+  it("링크를 추가하면 주소에 맞는 아이콘이 붙고, 누르면 브라우저로 연다 (F-49~F-51)", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockBackend.reset({ projects: [project("p1", "Ceph")] });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+
+    await user.click(screen.getByRole("button", { name: "+ 링크 추가" }));
+    const form = screen.getByRole("group", { name: "새 링크" });
+    await user.type(within(form).getByLabelText("링크 주소"), "github.com/me/ceph");
+    expect(within(form).getByRole("alert")).toHaveTextContent("http:// 또는 https://");
+    expect(within(form).getByRole("button", { name: "저장" })).toBeDisabled();
+    await user.clear(within(form).getByLabelText("링크 주소"));
+    await user.type(within(form).getByLabelText("링크 주소"), "https://github.com/me/ceph");
+    await user.type(within(form).getByLabelText("링크 이름"), "repo{Enter}");
+
+    await user.click(screen.getByRole("button", { name: "+ 링크 추가" }));
+    await user.type(screen.getByLabelText("링크 주소"), "https://docs.google.com/document/d/1{Enter}");
+
+    const list = await screen.findByRole("list", { name: "링크 목록" });
+    await within(list).findByRole("button", { name: "docs.google.com/document/d/1 열기" });
+    const repo = within(list).getByRole("button", { name: "repo 열기" });
+    expect(within(repo).getByRole("img", { name: "GitHub" })).toBeInTheDocument();
+    expect(within(list).getByRole("img", { name: "구글 드라이브" })).toBeInTheDocument();
+
+    await user.click(repo);
+    expect(open).toHaveBeenCalledWith("https://github.com/me/ceph", "_blank", "noopener");
+    open.mockRestore();
+  });
+
+  it("2x2 이상 카드에는 링크 아이콘이 있고, 누르면 상세를 거치지 않고 바로 연다", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockBackend.reset({
+      projects: [project("p1", "큰", { gridW: 2, gridH: 2 }), project("p2", "작은", { gridX: 2 })],
+      projectLinks: [
+        { id: "l1", projectId: "p1", name: "노션", url: "https://www.notion.so/x", sortOrder: 1, createdAt: "", updatedAt: "" },
+        { id: "l2", projectId: "p2", name: "repo", url: "https://github.com/x", sortOrder: 1, createdAt: "", updatedAt: "" },
+      ],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "노션 열기" }));
+    expect(open).toHaveBeenCalledWith("https://www.notion.so/x", "_blank", "noopener");
+    expect(screen.queryByRole("region", { name: "큰 상세" })).not.toBeInTheDocument();
+    // 1x1 카드에는 링크가 없다
+    expect(screen.queryByRole("button", { name: "repo 열기" })).not.toBeInTheDocument();
+    open.mockRestore();
   });
 });
