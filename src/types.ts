@@ -116,6 +116,31 @@ export interface ProjectTask {
   updatedAt: string;
 }
 
+/** 프로젝트의 작업 기록 한 개 (F-46) */
+export interface ProjectNote {
+  id: string;
+  projectId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** 여러 줄 */
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** 프로젝트의 링크 한 개 (F-49) */
+export interface ProjectLink {
+  id: string;
+  projectId: string;
+  /** 비어 있으면 주소를 보여준다 */
+  name: string;
+  /** http:// 또는 https:// */
+  url: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface GoogleStatus {
   /** OAuth 클라이언트 ID 가 들어간 채로 빌드됐는지 */
   configured: boolean;

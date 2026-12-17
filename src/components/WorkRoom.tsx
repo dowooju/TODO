@@ -1,11 +1,22 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { changedItems, clampRect, GRID_COLS, gridRows, MAX_SPAN, placeCard, type GridItem, type GridRect } from "../lib/grid";
-import { todayKey } from "../lib/dates";
+import { dayLabel, todayKey } from "../lib/dates";
 import { cardColors, daysSince, freshness, lastWorkLabel } from "../lib/freshness";
 import { PALETTE } from "../lib/tagColors";
-import { archivedProjects, dashboardProjects, layoutOf, lastWorkDateOf, nextTaskOf, tasksOfProject, useApp } from "../store";
+import {
+  archivedProjects,
+  dashboardProjects,
+  layoutOf,
+  lastWorkDateOf,
+  linksOfProject,
+  nextTaskOf,
+  notesOfProject,
+  tasksOfProject,
+  useApp,
+} from "../store";
 import type { Project } from "../types";
 import { Archive } from "./Archive";
+import { LinkIcon, linkTitle } from "./LinkIcon";
 import { ProjectDetail } from "./ProjectDetail";
 import { Progress } from "./ProjectTaskList";
 
@@ -213,6 +224,8 @@ function Dashboard({ projects }: { projects: Project[] }) {
                   }
                 }}
               />
+              {/* 2x2 이상: 링크 아이콘. 카드 버튼 안에 버튼을 넣을 수 없어 카드 위에 겹쳐 둔다 */}
+              {rect.w >= 2 && rect.h >= 2 && !dragging && <CardLinks projectId={p.id} />}
               {/* 오른쪽 아래 손잡이를 끌어 크기를 바꾼다 (F-59) */}
               <span
                 aria-hidden
@@ -232,6 +245,32 @@ function Dashboard({ projects }: { projects: Project[] }) {
   );
 }
 
+/** 카드에 보여줄 링크 아이콘 수 */
+const CARD_LINKS = 5;
+
+/** 2x2 이상 카드의 오른쪽 위 링크 아이콘. 누르면 바로 브라우저로 연다 (F-51) */
+function CardLinks({ projectId }: { projectId: string }) {
+  const { projectLinks, openLink } = useApp();
+  const links = linksOfProject(projectLinks, projectId).slice(0, CARD_LINKS);
+  if (links.length === 0) return null;
+  return (
+    <span className="absolute right-3 top-3 flex gap-1" aria-label="링크">
+      {links.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          title={linkTitle(l.name, l.url)}
+          aria-label={`${linkTitle(l.name, l.url)} 열기`}
+          onClick={() => openLink(l.url)}
+          className="rounded-full bg-white/80 p-1 shadow-sm hover:bg-white"
+        >
+          <LinkIcon url={l.url} className="h-3.5 w-3.5" />
+        </button>
+      ))}
+    </span>
+  );
+}
+
 function cellStyle(r: GridRect, cell: number) {
   return { left: r.x * cell + GAP, top: r.y * cell + GAP, width: r.w * cell - GAP * 2, height: r.h * cell - GAP * 2 };
 }
@@ -246,6 +285,7 @@ const MORE_TASKS = 3;
  * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
  * - 가로나 세로 2칸 이상: + 다음 할 일, 진행률, 마감일
  * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개
+ * - 3x3: + 가장 최근 작업 기록
  */
 function ProjectCard({
   project,
@@ -260,13 +300,13 @@ function ProjectCard({
   onPointerDown: (e: ReactPointerEvent) => void;
   onClickCapture: (e: ReactMouseEvent) => void;
 }) {
-  const { tags, projectTasks, openProject } = useApp();
+  const { tags, projectTasks, projectNotes, projectLinks, openProject } = useApp();
   const tag = tags.find((t) => t.id === project.tagId);
   const tasks = tasksOfProject(projectTasks, project.id);
   const next = nextTaskOf(tasks);
   const palette = tag ? PALETTE[tag.color] ?? PALETTE.gray : PALETTE.gray;
   const today = todayKey();
-  const lastWork = lastWorkDateOf(project);
+  const lastWork = lastWorkDateOf(project, projectNotes);
   const colors = cardColors(palette, freshness(daysSince(lastWork, today)));
   const showNext = size.w >= 2 || size.h >= 2;
   const showMore = size.w >= 2 && size.h >= 2;
@@ -274,6 +314,9 @@ function ProjectCard({
   const flat = size.h === 1 && size.w >= 2;
   /** 가로 한 칸(1x2, 1x3): 마지막 작업 날짜와 마감일을 한 줄에 못 넣어 두 줄로 쓴다 */
   const narrow = size.w === 1;
+  // 오른쪽 위 링크 아이콘(CardLinks)에 글자가 가리지 않게 비워 둘 너비
+  const linkRoom = showMore ? Math.min(linksOfProject(projectLinks, project.id).length, CARD_LINKS) * 24 : 0;
+  const latestNote = size.w === 3 && size.h === 3 ? notesOfProject(projectNotes, project.id)[0] : undefined;
   const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
   const nextTitle = next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>;
   const lastWorkText = (
@@ -315,12 +358,18 @@ function ProjectCard({
       ) : (
         <>
           {(tag || project.status === "paused") && (
-            <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">{badges}</span>
+            <span
+              className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+              style={{ paddingRight: linkRoom }}
+            >
+              {badges}
+            </span>
           )}
           <span
             className={`mt-0.5 shrink-0 font-bold leading-snug text-gray-800 ${
               showNext && !narrow ? "line-clamp-1 text-[15px]" : "line-clamp-2 text-sm"
             }`}
+            style={{ paddingRight: linkRoom }}
           >
             {project.name}
           </span>
@@ -353,6 +402,13 @@ function ProjectCard({
             </li>
           ))}
         </ul>
+      )}
+
+      {latestNote && (
+        <span className="mt-2 min-h-0 shrink overflow-hidden rounded-lg bg-white/60 px-2.5 py-1.5" title="가장 최근 작업 기록">
+          <span className="block text-[11px] font-semibold text-gray-500">최근 작업 기록 · {dayLabel(latestNote.date)}</span>
+          <span className="line-clamp-3 whitespace-pre-line text-xs leading-5 text-gray-700">{latestNote.body}</span>
+        </span>
       )}
 
       <span className="min-h-0 flex-1" />

@@ -11,6 +11,8 @@ import type {
   PeriodInput,
   Project,
   ProjectInput,
+  ProjectLink,
+  ProjectNote,
   ProjectStatus,
   ProjectTask,
   Settings,
@@ -46,6 +48,10 @@ interface AppState {
   projects: Project[];
   /** 모든 프로젝트의 하위 할 일 (프로젝트별 순서대로) */
   projectTasks: ProjectTask[];
+  /** 모든 프로젝트의 작업 기록 (최신이 위) */
+  projectNotes: ProjectNote[];
+  /** 모든 프로젝트의 링크 (프로젝트별 순서대로) */
+  projectLinks: ProjectLink[];
   settings: Settings;
   loaded: boolean;
   error: string | null;
@@ -121,6 +127,15 @@ interface AppState {
   deleteProjectTask: (id: string) => Promise<void>;
   /** 한 프로젝트 안의 새 순서 */
   reorderProjectTasks: (ids: string[]) => Promise<void>;
+  createProjectNote: (projectId: string, date: string, body: string) => Promise<void>;
+  updateProjectNote: (id: string, date: string, body: string) => Promise<void>;
+  deleteProjectNote: (id: string) => Promise<void>;
+  createProjectLink: (projectId: string, name: string, url: string) => Promise<void>;
+  updateProjectLink: (id: string, name: string, url: string) => Promise<void>;
+  deleteProjectLink: (id: string) => Promise<void>;
+  /** 한 프로젝트 안의 새 순서 */
+  reorderProjectLinks: (ids: string[]) => Promise<void>;
+  openLink: (url: string) => Promise<void>;
 
   createTag: (input: TagInput) => Promise<void>;
   updateTag: (id: string, input: TagInput) => Promise<void>;
@@ -147,6 +162,8 @@ export const useApp = create<AppState>((set, get) => {
     dayOrders: {},
     projects: [],
     projectTasks: [],
+    projectNotes: [],
+    projectLinks: [],
     settings: { notificationsEnabled: true },
     loaded: false,
     error: null,
@@ -180,7 +197,7 @@ export const useApp = create<AppState>((set, get) => {
 
     load: async () => {
       try {
-        const [tasks, tags, settings, googleEvents, periods, dayOrderList, projects, projectTasks] = await Promise.all([
+        const [tasks, tags, settings, googleEvents, periods, dayOrderList, projects, projectTasks, projectNotes, projectLinks] = await Promise.all([
           api.listTasks(),
           api.listTags(),
           api.getSettings(),
@@ -189,6 +206,8 @@ export const useApp = create<AppState>((set, get) => {
           api.listDayOrders(),
           api.listProjects(),
           api.listProjectTasks(),
+          api.listProjectNotes(),
+          api.listProjectLinks(),
         ]);
         const { detailId, tagFilter, openProjectId } = get();
         set({
@@ -199,6 +218,8 @@ export const useApp = create<AppState>((set, get) => {
           periods,
           projects,
           projectTasks,
+          projectNotes,
+          projectLinks,
           dayOrders: Object.fromEntries(dayOrderList.map((o) => [o.date, o.ids])),
           loaded: true,
           // 지워진 항목/태그를 가리키고 있으면 닫는다 (예: 구글 캘린더에서 삭제됨)
@@ -329,6 +350,20 @@ export const useApp = create<AppState>((set, get) => {
       }));
       return mutate(() => api.reorderProjectTasks(ids));
     },
+    createProjectNote: (projectId, date, body) => mutate(() => api.createProjectNote(projectId, date, body)),
+    updateProjectNote: (id, date, body) => mutate(() => api.updateProjectNote(id, date, body)),
+    deleteProjectNote: (id) => mutate(() => api.deleteProjectNote(id)),
+    createProjectLink: (projectId, name, url) => mutate(() => api.createProjectLink(projectId, name, url)),
+    updateProjectLink: (id, name, url) => mutate(() => api.updateProjectLink(id, name, url)),
+    deleteProjectLink: (id) => mutate(() => api.deleteProjectLink(id)),
+    reorderProjectLinks: (ids) => {
+      const order = new Map(ids.map((id, i) => [id, i + 1]));
+      set((s) => ({
+        projectLinks: s.projectLinks.map((l) => (order.has(l.id) ? { ...l, sortOrder: order.get(l.id)! } : l)),
+      }));
+      return mutate(() => api.reorderProjectLinks(ids));
+    },
+    openLink: (url) => api.openLink(url).catch((e) => get().showError(e)),
 
     createTag: (input) => mutate(() => api.createTag(input)),
     updateTag: (id, input) => mutate(() => api.updateTag(id, input)),
@@ -439,12 +474,21 @@ export function archivedProjects(projects: Project[]): Project[] {
     .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
 }
 
-/**
- * 마지막 작업 날짜 (F-47) = 가장 최근 작업 기록의 날짜, 기록이 없으면 프로젝트를 만든 날.
- * 작업 기록(F-46)은 feat/version2-notes-links 에서 들어오므로 지금은 만든 날을 쓴다.
- */
-export function lastWorkDateOf(project: Project): string {
-  return localDateKey(project.createdAt);
+/** 한 프로젝트의 작업 기록. 최신이 위 (F-46) */
+export function notesOfProject(notes: ProjectNote[], projectId: string): ProjectNote[] {
+  return notes
+    .filter((n) => n.projectId === projectId)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+/** 마지막 작업 날짜 (F-47) = 가장 최근 작업 기록의 날짜, 기록이 없으면 프로젝트를 만든 날 */
+export function lastWorkDateOf(project: Project, notes: ProjectNote[]): string {
+  return notesOfProject(notes, project.id)[0]?.date ?? localDateKey(project.createdAt);
+}
+
+/** 한 프로젝트의 링크 (순서대로) */
+export function linksOfProject(links: ProjectLink[], projectId: string): ProjectLink[] {
+  return links.filter((l) => l.projectId === projectId).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
 /** 한 프로젝트의 하위 할 일 (순서대로) */

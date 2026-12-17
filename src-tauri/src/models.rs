@@ -152,6 +152,33 @@ pub struct ProjectTask {
     pub updated_at: String,
 }
 
+/// 프로젝트의 작업 기록 한 개 (F-46)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectNote {
+    pub id: String,
+    pub project_id: String,
+    /// YYYY-MM-DD
+    pub date: String,
+    pub body: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// 프로젝트의 링크 한 개 (F-49)
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLink {
+    pub id: String,
+    pub project_id: String,
+    /// 비어 있으면 화면에서 주소를 보여준다
+    pub name: String,
+    pub url: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
