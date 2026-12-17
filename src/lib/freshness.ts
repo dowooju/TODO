@@ -2,7 +2,7 @@
  * 업무 방 카드의 신선도 (F-47, F-48).
  * 마지막으로 작업한 날이 오래될수록 카드의 태그 색이 연해진다 (GitHub 잔디처럼).
  */
-import { differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
+import { differenceInCalendarDays, isValid, parseISO } from "date-fns";
 import type { Palette } from "./tagColors";
 import { fromKey, toKey } from "./dates";
 
@@ -20,10 +20,11 @@ export function freshness(days: number): number {
   return 0.2;
 }
 
-/** 카드에 쓰는 마지막 작업 날짜 (F-47): 30일 이내는 "12월 3일", 그 뒤로는 "1달 전", "2달 전" */
+/** 카드에 쓰는 마지막 작업 날짜 (F-47): 오늘은 "오늘", 30일 이내는 "3일 전", 그 뒤로는 "1달 전", "2달 전" */
 export function lastWorkLabel(lastKey: string, todayKey: string): string {
   const days = daysSince(lastKey, todayKey);
-  if (days <= 30) return format(fromKey(lastKey), "M월 d일");
+  if (days === 0) return "오늘";
+  if (days <= 30) return `${days}일 전`;
   return `${Math.floor(days / 30)}달 전`;
 }
 

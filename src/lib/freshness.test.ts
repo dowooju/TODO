@@ -22,9 +22,11 @@ describe("신선도 (F-48)", () => {
 });
 
 describe("마지막 작업 날짜 표시 (F-47)", () => {
-  it("30일 이내는 날짜, 그 뒤로는 달 단위", () => {
-    expect(lastWorkLabel("2026-12-03", "2026-12-17")).toBe("12월 3일");
-    expect(lastWorkLabel("2026-11-17", "2026-12-17")).toBe("11월 17일");
+  it("30일 이내는 며칠 전, 그 뒤로는 달 단위", () => {
+    expect(lastWorkLabel("2026-12-17", "2026-12-17")).toBe("오늘");
+    expect(lastWorkLabel("2026-12-16", "2026-12-17")).toBe("1일 전");
+    expect(lastWorkLabel("2026-12-03", "2026-12-17")).toBe("14일 전");
+    expect(lastWorkLabel("2026-11-17", "2026-12-17")).toBe("30일 전");
     expect(lastWorkLabel("2026-11-16", "2026-12-17")).toBe("1달 전");
     expect(lastWorkLabel("2026-10-01", "2026-12-17")).toBe("2달 전");
   });
