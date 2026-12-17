@@ -307,4 +307,63 @@ describe("업무 방", () => {
     expect(within(old).getByText("2달 전")).toBeInTheDocument();
     expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toBe("1일 전");
   });
+
+  it("작업 기록을 쓰면 최신이 위에 오고, 카드의 마지막 작업 날짜가 기록 날짜로 바뀐다 (F-46, F-47)", async () => {
+    mockBackend.reset({
+      projects: [project("p1", "Ceph", { createdAt: new Date(Date.now() - 90 * 86_400_000).toISOString() })],
+      projectNotes: [
+        { id: "n1", projectId: "p1", date: "2026-11-01", body: "OSD 3개 붙임", createdAt: "2026-11-01T00:00:00Z", updatedAt: "" },
+      ],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+
+    await user.click(screen.getByRole("button", { name: "+ 기록 쓰기" }));
+    const form = screen.getByRole("group", { name: "새 작업 기록" });
+    expect(within(form).getByLabelText("기록 날짜")).toHaveValue(todayKey());
+    await user.type(within(form).getByLabelText("기록 내용"), "CRUSH map 확인{Enter}다음엔 RGW");
+    await user.keyboard("{Control>}{Enter}{/Control}");
+
+    const list = await screen.findByRole("list", { name: "작업 기록 목록" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("CRUSH map 확인");
+    expect(items[0].querySelector("p")!.textContent).toBe("CRUSH map 확인\n다음엔 RGW");
+    expect(items[1]).toHaveTextContent("OSD 3개 붙임");
+
+    await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
+    expect(within(screen.getByRole("button", { name: "Ceph 열기" })).getByTitle("마지막 작업 날짜")).toHaveTextContent("오늘");
+  });
+
+  it("작업 기록을 고치고 지울 수 있다", async () => {
+    mockBackend.reset({
+      projects: [project("p1", "Ceph")],
+      projectNotes: [{ id: "n1", projectId: "p1", date: "2026-12-01", body: "처음", createdAt: "", updatedAt: "" }],
+    });
+    const user = await openWorkRoom();
+    await user.click(await screen.findByRole("button", { name: "Ceph 열기" }));
+    await user.click(screen.getByRole("button", { name: "12월 1일 (화) 기록 수정" }));
+    const field = screen.getByLabelText("기록 내용");
+    await user.clear(field);
+    await user.type(field, "고친 기록");
+    await user.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("고친 기록")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "12월 1일 (화) 기록 삭제" }));
+    await user.click(screen.getByRole("button", { name: "삭제" }));
+    expect(await screen.findByText(/한 줄 남겨 두면/)).toBeInTheDocument();
+  });
+
+  it("3x3 카드에는 가장 최근 작업 기록이 보인다", async () => {
+    mockBackend.reset({
+      projects: [project("p1", "Ceph", { gridW: 3, gridH: 3 })],
+      projectNotes: [
+        { id: "n1", projectId: "p1", date: "2026-12-01", body: "옛 기록", createdAt: "", updatedAt: "" },
+        { id: "n2", projectId: "p1", date: "2026-12-10", body: "새 기록", createdAt: "", updatedAt: "" },
+      ],
+    });
+    await openWorkRoom();
+    const card = await screen.findByRole("button", { name: "Ceph 열기" });
+    expect(within(card).getByTitle("가장 최근 작업 기록")).toHaveTextContent("새 기록");
+    expect(within(card).queryByText("옛 기록")).not.toBeInTheDocument();
+  });
 });

@@ -1,9 +1,18 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { changedItems, clampRect, GRID_COLS, gridRows, MAX_SPAN, placeCard, type GridItem, type GridRect } from "../lib/grid";
-import { todayKey } from "../lib/dates";
+import { dayLabel, todayKey } from "../lib/dates";
 import { cardColors, daysSince, freshness, lastWorkLabel } from "../lib/freshness";
 import { PALETTE } from "../lib/tagColors";
-import { archivedProjects, dashboardProjects, layoutOf, lastWorkDateOf, nextTaskOf, tasksOfProject, useApp } from "../store";
+import {
+  archivedProjects,
+  dashboardProjects,
+  layoutOf,
+  lastWorkDateOf,
+  nextTaskOf,
+  notesOfProject,
+  tasksOfProject,
+  useApp,
+} from "../store";
 import type { Project } from "../types";
 import { Archive } from "./Archive";
 import { ProjectDetail } from "./ProjectDetail";
@@ -246,6 +255,7 @@ const MORE_TASKS = 3;
  * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
  * - 가로나 세로 2칸 이상: + 다음 할 일, 진행률, 마감일
  * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개
+ * - 3x3: + 가장 최근 작업 기록
  */
 function ProjectCard({
   project,
@@ -274,6 +284,7 @@ function ProjectCard({
   const flat = size.h === 1 && size.w >= 2;
   /** 가로 한 칸(1x2, 1x3): 마지막 작업 날짜와 마감일을 한 줄에 못 넣어 두 줄로 쓴다 */
   const narrow = size.w === 1;
+  const latestNote = size.w === 3 && size.h === 3 ? notesOfProject(projectNotes, project.id)[0] : undefined;
   const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
   const nextTitle = next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>;
   const lastWorkText = (
@@ -353,6 +364,13 @@ function ProjectCard({
             </li>
           ))}
         </ul>
+      )}
+
+      {latestNote && (
+        <span className="mt-2 min-h-0 shrink overflow-hidden rounded-lg bg-white/60 px-2.5 py-1.5" title="가장 최근 작업 기록">
+          <span className="block text-[11px] font-semibold text-gray-500">최근 작업 기록 · {dayLabel(latestNote.date)}</span>
+          <span className="line-clamp-3 whitespace-pre-line text-xs leading-5 text-gray-700">{latestNote.body}</span>
+        </span>
       )}
 
       <span className="min-h-0 flex-1" />

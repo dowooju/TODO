@@ -4,6 +4,7 @@ import { paletteOf, type Palette } from "../lib/tagColors";
 import { useApp } from "../store";
 import type { ProjectStatus } from "../types";
 import { ProjectMemo } from "./ProjectMemo";
+import { ProjectNotes } from "./ProjectNotes";
 import { ProjectTaskList } from "./ProjectTaskList";
 
 /**
@@ -24,7 +25,12 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
   const project = projects.find((p) => p.id === projectId);
   // 메모 크게 보기: 메모 칸이 하위 할 일·링크·작업 기록 자리를 모두 덮는다
   const [memoBig, setMemoBig] = useState(false);
-  useEffect(() => setMemoBig(false), [projectId]);
+  /** 작업 기록 쓰기 칸이 열려 있는지 */
+  const [writingNote, setWritingNote] = useState(false);
+  useEffect(() => {
+    setMemoBig(false);
+    setWritingNote(false);
+  }, [projectId]);
   useEffect(() => {
     if (!memoBig) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setMemoBig(false);
@@ -103,8 +109,22 @@ export function ProjectDetail({ projectId }: { projectId: string }) {
           <Panel title="링크 모음">
             <Placeholder>GitHub, 구글 드라이브 링크를 모아 둘 곳이에요. 곧 채워져요!</Placeholder>
           </Panel>
-          <Panel title="작업 기록">
-            <Placeholder>날짜별로 어디까지 했는지 남길 곳이에요. 곧 채워져요!</Placeholder>
+          <Panel
+            title="작업 기록"
+            grow={3}
+            action={
+              !writingNote && (
+                <button
+                  type="button"
+                  onClick={() => setWritingNote(true)}
+                  className="rounded-full px-2.5 py-0.5 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)]"
+                >
+                  + 기록 쓰기
+                </button>
+              )
+            }
+          >
+            <ProjectNotes projectId={projectId} writing={writingNote} onWritingChange={setWritingNote} />
           </Panel>
         </div>
       </div>
