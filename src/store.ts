@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { startOfMonth } from "date-fns";
 import { api } from "./api";
 import { fromKey, todayKey } from "./lib/dates";
+import type { GridItem } from "./lib/grid";
 import type {
   GoogleEvent,
   GoogleStatus,
@@ -110,6 +111,8 @@ interface AppState {
   updateProject: (id: string, input: ProjectInput) => Promise<void>;
   setProjectMemo: (id: string, memo: string) => Promise<void>;
   setProjectStatus: (id: string, status: ProjectStatus) => Promise<void>;
+  /** 대시보드에서 옮기거나 크기를 바꾼 카드들의 새 자리 */
+  setProjectLayout: (items: GridItem[]) => Promise<void>;
   deleteProject: (id: string) => Promise<void>;
   createProjectTask: (projectId: string, title: string) => Promise<void>;
   renameProjectTask: (id: string, title: string) => Promise<void>;
@@ -294,6 +297,18 @@ export const useApp = create<AppState>((set, get) => {
       );
     },
     setProjectStatus: (id, status) => mutate(() => api.setProjectStatus(id, status)),
+    setProjectLayout: (items) => {
+      if (items.length === 0) return Promise.resolve();
+      // 놓은 자리에 바로 보이도록 먼저 바꾼다
+      const next = new Map(items.map((it) => [it.id, it]));
+      set((s) => ({
+        projects: s.projects.map((p) => {
+          const it = next.get(p.id);
+          return it ? { ...p, gridX: it.x, gridY: it.y, gridW: it.w, gridH: it.h } : p;
+        }),
+      }));
+      return mutate(() => api.setProjectLayout(items));
+    },
     deleteProject: (id) => mutate(() => api.deleteProject(id)),
     createProjectTask: (projectId, title) => mutate(() => api.createProjectTask(projectId, title)),
     renameProjectTask: (id, title) => mutate(() => api.renameProjectTask(id, title)),
@@ -404,10 +419,16 @@ export function fullDayOrder(date: string, s: Pick<AppState, "tasks" | "googleEv
 
 // ───────────────────────── 업무 방 ─────────────────────────
 
-/** 대시보드에 보일 프로젝트: 진행 중 먼저, 그다음 보류 (F-36). 완료는 보관함으로 */
+/** 대시보드에 보일 프로젝트: 진행 중과 보류 (F-36). 완료는 보관함으로. 격자에서 위→아래, 왼→오른 순서 */
 export function dashboardProjects(projects: Project[]): Project[] {
-  const rank = (p: Project) => (p.status === "active" ? 0 : 1);
-  return projects.filter((p) => p.status !== "done").sort((a, b) => rank(a) - rank(b) || a.sortOrder - b.sortOrder);
+  return projects
+    .filter((p) => p.status !== "done")
+    .sort((a, b) => a.gridY - b.gridY || a.gridX - b.gridX || a.sortOrder - b.sortOrder);
+}
+
+/** 대시보드 카드들의 격자 자리 */
+export function layoutOf(projects: Project[]): GridItem[] {
+  return projects.map((p) => ({ id: p.id, x: p.gridX, y: p.gridY, w: p.gridW, h: p.gridH }));
 }
 
 /** 보관함: 완료한 프로젝트, 최근에 완료한 것부터 (F-37) */

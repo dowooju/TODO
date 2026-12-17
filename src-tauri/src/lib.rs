@@ -82,6 +82,7 @@ pub fn run() {
             commands::update_project,
             commands::set_project_memo,
             commands::set_project_status,
+            commands::set_project_layout,
             commands::delete_project,
             commands::list_project_tasks,
             commands::create_project_task,

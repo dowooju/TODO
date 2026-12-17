@@ -153,6 +153,18 @@ const V9_PROJECT_MEMO: &str = r#"
 ALTER TABLE projects ADD COLUMN memo TEXT NOT NULL DEFAULT '';
 "#;
 
+/// v10: 업무 방 대시보드 격자 (F-57~F-62). 가로 6칸, 카드는 1~3칸 × 1~3칸.
+/// 이미 있던 프로젝트는 모두 1x1 로, 만든 순서대로 위에서부터 왼쪽부터 채운다.
+const V10_PROJECT_GRID: &str = r#"
+ALTER TABLE projects ADD COLUMN grid_x INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN grid_y INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN grid_w INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE projects ADD COLUMN grid_h INTEGER NOT NULL DEFAULT 1;
+UPDATE projects SET
+    grid_x = (SELECT (COUNT(*) - 1) % 6 FROM projects p2 WHERE p2.sort_order <= projects.sort_order),
+    grid_y = (SELECT (COUNT(*) - 1) / 6 FROM projects p2 WHERE p2.sort_order <= projects.sort_order);
+"#;
+
 const MIGRATIONS: &[&str] = &[
     V1_CORE,
     V2_NOTIFICATIONS,
@@ -163,6 +175,7 @@ const MIGRATIONS: &[&str] = &[
     V7_PROJECTS,
     V8_PROJECT_TASKS,
     V9_PROJECT_MEMO,
+    V10_PROJECT_GRID,
 ];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들
@@ -226,5 +239,29 @@ mod tests {
         let db = Db::open(&path).unwrap();
         let v: i64 = db.conn().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(v as usize, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn grid_migration_lays_out_existing_projects_in_rows_of_six() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        // v9 까지만 적용한 예전 DB 를 흉내 낸다
+        for (i, sql) in MIGRATIONS.iter().enumerate().take(9) {
+            conn.execute_batch(sql).unwrap();
+            conn.pragma_update(None, "user_version", (i + 1) as i64).unwrap();
+        }
+        for n in 1..=7 {
+            conn.execute(
+                "INSERT INTO projects (id, name, sort_order, created_at, updated_at) VALUES (?1, ?1, ?2, 't', 't')",
+                rusqlite::params![format!("p{n}"), n * 10],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn.prepare("SELECT grid_x, grid_y, grid_w, grid_h FROM projects ORDER BY sort_order").unwrap();
+        let got: Vec<(i64, i64, i64, i64)> =
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(Result::unwrap).collect();
+        assert_eq!(got[0], (0, 0, 1, 1));
+        assert_eq!(got[5], (5, 0, 1, 1));
+        assert_eq!(got[6], (0, 1, 1, 1));
     }
 }

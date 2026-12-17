@@ -91,6 +91,11 @@ export interface Project {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 대시보드 격자 위치·크기 (F-57~F-62). 가로 6칸, 크기는 1~3칸 */
+  gridX: number;
+  gridY: number;
+  gridW: number;
+  gridH: number;
 }
 
 export interface ProjectInput {

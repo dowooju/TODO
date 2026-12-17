@@ -7,20 +7,28 @@ import { useApp } from "./store";
 import { todayKey } from "./lib/dates";
 import type { Project } from "./types";
 
-const project = (id: string, name: string, extra: Partial<Project> = {}): Project => ({
-  id,
-  name,
-  tagId: null,
-  goal: "",
-  memo: "",
-  status: "active",
-  deadline: null,
-  sortOrder: 1,
-  completedAt: null,
-  createdAt: "",
-  updatedAt: "",
-  ...extra,
-});
+const project = (id: string, name: string, extra: Partial<Project> = {}): Project => {
+  const sortOrder = extra.sortOrder ?? 1;
+  return {
+    id,
+    name,
+    tagId: null,
+    goal: "",
+    memo: "",
+    status: "active",
+    deadline: null,
+    sortOrder,
+    completedAt: null,
+    createdAt: "",
+    updatedAt: "",
+    // 기본은 만든 순서대로 첫 줄에 1x1
+    gridX: sortOrder - 1,
+    gridY: 0,
+    gridW: 1,
+    gridH: 1,
+    ...extra,
+  };
+};
 
 beforeEach(() => {
   mockBackend.reset();
@@ -70,19 +78,7 @@ describe("업무 방", () => {
   it("카드를 누르면 상세가 열리고, 돌아가기·업무 방 탭으로 대시보드에 돌아온다", async () => {
     mockBackend.reset({
       projects: [
-        {
-          id: "p1",
-          name: "Ceph 프로젝트",
-          tagId: "tag-job",
-          goal: "클러스터 구축",
-          memo: "",
-          status: "active",
-          deadline: "2027-01-31",
-          sortOrder: 1,
-          completedAt: null,
-          createdAt: "",
-          updatedAt: "",
-        },
+        project("p1", "Ceph 프로젝트", { tagId: "tag-job", goal: "클러스터 구축", deadline: "2027-01-31" }),
       ],
     });
     const user = await openWorkRoom();
@@ -102,7 +98,7 @@ describe("업무 방", () => {
   it("상세에서 프로젝트를 지우면 대시보드로 돌아간다 (F-38)", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        project("p1", "A"),
       ],
     });
     const user = await openWorkRoom();
@@ -117,7 +113,7 @@ describe("업무 방", () => {
   it("하위 할 일을 추가·완료하면 다음 할 일과 진행률이 바뀐다 (F-39~F-41)", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "Ceph", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        project("p1", "Ceph"),
       ],
     });
     const user = await openWorkRoom();
@@ -145,7 +141,7 @@ describe("업무 방", () => {
   it("하위 할 일 제목을 더블 클릭해 고치고, 지울 수 있다", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        project("p1", "A"),
       ],
       projectTasks: [{ id: "t1", projectId: "p1", title: "구상", done: false, sortOrder: 1, createdAt: "", updatedAt: "" }],
     });
@@ -185,14 +181,14 @@ describe("업무 방", () => {
     expect(screen.getByRole("button", { name: "Ceph 열기" })).toBeInTheDocument();
   });
 
-  it("보류한 프로젝트는 진행 중 뒤에 보류 표시와 함께 나온다", async () => {
+  it("보류한 프로젝트도 자리는 그대로이고 보류 표시가 붙는다 (F-62)", async () => {
     mockBackend.reset({
       projects: [project("p1", "A", { status: "paused" }), project("p2", "B", { sortOrder: 2 })],
     });
     await openWorkRoom();
     const list = await screen.findByRole("list", { name: "프로젝트 목록" });
-    const names = within(list).getAllByRole("button").map((el) => el.getAttribute("aria-label"));
-    expect(names).toEqual(["B 열기", "A 열기"]);
+    const names = within(list).getAllByRole("button", { name: /열기$/ }).map((el) => el.getAttribute("aria-label"));
+    expect(names).toEqual(["A 열기", "B 열기"]);
     expect(within(list).getByText("보류")).toBeInTheDocument();
   });
 
