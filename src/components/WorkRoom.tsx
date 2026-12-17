@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { changedItems, clampRect, GRID_COLS, gridRows, MAX_SPAN, placeCard, type GridItem, type GridRect } from "../lib/grid";
-import { paletteOf } from "../lib/tagColors";
-import { archivedProjects, dashboardProjects, layoutOf, nextTaskOf, tasksOfProject, useApp } from "../store";
+import { todayKey } from "../lib/dates";
+import { cardColors, daysSince, freshness, lastWorkLabel } from "../lib/freshness";
+import { PALETTE } from "../lib/tagColors";
+import { archivedProjects, dashboardProjects, layoutOf, lastWorkDateOf, nextTaskOf, tasksOfProject, useApp } from "../store";
 import type { Project } from "../types";
 import { Archive } from "./Archive";
 import { ProjectDetail } from "./ProjectDetail";
@@ -239,7 +241,8 @@ const MORE_TASKS = 3;
 
 /**
  * 프로젝트 카드. 크기에 따라 보여주는 내용이 늘어난다 (④ 업무 방).
- * - 1x1: [태그], 이름
+ * - 1x1: [태그], 이름, 마지막 작업 날짜
+ * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
  * - 가로나 세로 2칸 이상: + 다음 할 일, 진행률, 마감일
  * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개
  */
@@ -260,7 +263,10 @@ function ProjectCard({
   const tag = tags.find((t) => t.id === project.tagId);
   const tasks = tasksOfProject(projectTasks, project.id);
   const next = nextTaskOf(tasks);
-  const palette = paletteOf(tag);
+  const palette = tag ? PALETTE[tag.color] ?? PALETTE.gray : PALETTE.gray;
+  const today = todayKey();
+  const lastWork = lastWorkDateOf(project);
+  const colors = cardColors(palette, freshness(daysSince(lastWork, today)));
   const showNext = size.w >= 2 || size.h >= 2;
   const showMore = size.w >= 2 && size.h >= 2;
   const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
@@ -275,7 +281,7 @@ function ProjectCard({
       className={`flex h-full w-full touch-none flex-col overflow-hidden rounded-xl border p-3 text-left transition-shadow ${
         dragging ? "cursor-grabbing shadow-lg" : "shadow-sm hover:shadow-md"
       }`}
-      style={{ background: palette.bg, borderColor: palette.border }}
+      style={{ background: colors.bg, borderColor: colors.border }}
     >
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
         {project.status === "paused" && (
@@ -313,7 +319,12 @@ function ProjectCard({
 
       <span className="min-h-0 flex-1" />
       {showNext && <Progress tasks={tasks} compact />}
-      {showNext && project.deadline && <span className="mt-0.5 text-xs text-gray-500">마감 {project.deadline}</span>}
+      <span className="mt-0.5 flex items-baseline justify-between gap-2 pr-3 text-xs text-gray-500">
+        <span className="truncate" title="마지막 작업 날짜">
+          {lastWorkLabel(lastWork, today)}
+        </span>
+        {showNext && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
+      </span>
     </button>
   );
 }

@@ -291,4 +291,20 @@ describe("업무 방", () => {
     dragBy(handle, CELL * 5, CELL * 5);
     await expect.poll(savedGrid).toEqual({ A: [0, 0, 3, 3], B: [1, 3, 1, 1] });
   });
+
+  it("오래 손대지 않은 프로젝트 카드는 연하고, 마지막 작업 날짜를 달 단위로 보여준다 (F-47, F-48)", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    mockBackend.reset({
+      projects: [
+        project("p1", "새 일", { tagId: "tag-job", createdAt: ago(1) }),
+        project("p2", "묵은 일", { tagId: "tag-job", sortOrder: 2, createdAt: ago(75) }),
+      ],
+    });
+    await openWorkRoom();
+    const fresh = await screen.findByRole("button", { name: "새 일 열기" });
+    const old = screen.getByRole("button", { name: "묵은 일 열기" });
+    expect(fresh.style.background).not.toBe(old.style.background);
+    expect(within(old).getByText("2달 전")).toBeInTheDocument();
+    expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toMatch(/^\d+월 \d+일$/);
+  });
 });

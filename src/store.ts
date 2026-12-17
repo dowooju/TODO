@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { startOfMonth } from "date-fns";
 import { api } from "./api";
 import { fromKey, todayKey } from "./lib/dates";
+import { localDateKey } from "./lib/freshness";
 import type { GridItem } from "./lib/grid";
 import type {
   GoogleEvent,
@@ -436,6 +437,14 @@ export function archivedProjects(projects: Project[]): Project[] {
   return projects
     .filter((p) => p.status === "done")
     .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
+}
+
+/**
+ * 마지막 작업 날짜 (F-47) = 가장 최근 작업 기록의 날짜, 기록이 없으면 프로젝트를 만든 날.
+ * 작업 기록(F-46)은 feat/version2-notes-links 에서 들어오므로 지금은 만든 날을 쓴다.
+ */
+export function lastWorkDateOf(project: Project): string {
+  return localDateKey(project.createdAt);
 }
 
 /** 한 프로젝트의 하위 할 일 (순서대로) */
