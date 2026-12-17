@@ -242,6 +242,7 @@ const MORE_TASKS = 3;
 /**
  * 프로젝트 카드. 크기에 따라 보여주는 내용이 늘어난다 (④ 업무 방).
  * - 1x1: [태그], 이름, 마지막 작업 날짜
+ * - 한 줄 높이(2x1, 3x1)는 세로가 좁아 [태그] 이름, 다음 할 일, 진행률·날짜를 한 줄씩만 쓴다
  * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
  * - 가로나 세로 2칸 이상: + 다음 할 일, 진행률, 마감일
  * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개
@@ -269,7 +270,29 @@ function ProjectCard({
   const colors = cardColors(palette, freshness(daysSince(lastWork, today)));
   const showNext = size.w >= 2 || size.h >= 2;
   const showMore = size.w >= 2 && size.h >= 2;
+  /** 한 줄 높이(2x1, 3x1): 세로가 좁아 줄마다 한 줄씩만 쓴다 */
+  const flat = size.h === 1 && size.w >= 2;
+  /** 가로 한 칸(1x2, 1x3): 마지막 작업 날짜와 마감일을 한 줄에 못 넣어 두 줄로 쓴다 */
+  const narrow = size.w === 1;
   const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
+  const nextTitle = next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>;
+  const lastWorkText = (
+    <span className="truncate" title="마지막 작업 날짜">
+      {lastWorkLabel(lastWork, today)}
+    </span>
+  );
+  const badges = (
+    <>
+      {project.status === "paused" && (
+        <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-gray-500">보류</span>
+      )}
+      {tag && (
+        <span className="shrink-0 text-xs font-bold" style={{ color: palette.text }}>
+          [{tag.name}]
+        </span>
+      )}
+    </>
+  );
 
   return (
     <button
@@ -278,36 +301,51 @@ function ProjectCard({
       onPointerDown={onPointerDown}
       onClickCapture={onClickCapture}
       onClick={() => openProject(project.id)}
-      className={`flex h-full w-full touch-none flex-col overflow-hidden rounded-xl border p-3 text-left transition-shadow ${
-        dragging ? "cursor-grabbing shadow-lg" : "shadow-sm hover:shadow-md"
-      }`}
+      className={`flex h-full w-full touch-none flex-col overflow-hidden rounded-xl border text-left transition-shadow ${
+        flat ? "px-3 py-2.5" : "p-3"
+      } ${dragging ? "cursor-grabbing shadow-lg" : "shadow-sm hover:shadow-md"}`}
       style={{ background: colors.bg, borderColor: colors.border }}
     >
-      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-        {project.status === "paused" && (
-          <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-gray-500">보류</span>
-        )}
-        {tag && (
-          <span className="shrink-0 text-xs font-bold" style={{ color: palette.text }}>
-            [{tag.name}]
-          </span>
-        )}
-      </span>
-      <span className={`mt-0.5 font-bold leading-snug text-gray-800 ${showNext ? "line-clamp-1 text-[15px]" : "line-clamp-2 text-sm"}`}>
-        {project.name}
-      </span>
-      {showMore && project.goal && <span className="mt-0.5 line-clamp-1 text-xs text-gray-500">{project.goal}</span>}
-
-      {showNext && (
+      {flat ? (
+        // 한 줄 높이: [태그] 이름 / 다음 할 일 / 진행률·날짜, 모두 한 줄씩
+        <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+          {badges}
+          <span className="truncate text-[15px] font-bold text-gray-800">{project.name}</span>
+        </span>
+      ) : (
         <>
-          <span className="mt-2 text-[11px] font-semibold text-gray-500">다음 할 일</span>
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug text-gray-800">
-            {next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>}
+          {(tag || project.status === "paused") && (
+            <span className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">{badges}</span>
+          )}
+          <span
+            className={`mt-0.5 shrink-0 font-bold leading-snug text-gray-800 ${
+              showNext && !narrow ? "line-clamp-1 text-[15px]" : "line-clamp-2 text-sm"
+            }`}
+          >
+            {project.name}
           </span>
         </>
       )}
+      {showMore && project.goal && <span className="mt-0.5 line-clamp-1 shrink-0 text-xs text-gray-500">{project.goal}</span>}
+
+      {showNext &&
+        (flat ? (
+          <span className="mt-1 flex min-w-0 shrink-0 items-baseline gap-1.5">
+            <span className="shrink-0 text-[11px] font-semibold text-gray-500">다음</span>
+            <span className="truncate text-sm font-semibold text-gray-800">{nextTitle}</span>
+          </span>
+        ) : (
+          <>
+            <span className="mt-2 shrink-0 text-[11px] font-semibold text-gray-500">다음 할 일</span>
+            <span
+              className={`line-clamp-2 shrink-0 font-semibold leading-snug text-gray-800 ${narrow ? "text-sm" : "text-[15px]"}`}
+            >
+              {nextTitle}
+            </span>
+          </>
+        ))}
       {more.length > 0 && (
-        <ul className="mt-1.5 space-y-0.5" aria-label={`${project.name} 남은 할 일`}>
+        <ul className="mt-1.5 min-h-0 space-y-0.5 overflow-hidden" aria-label={`${project.name} 남은 할 일`}>
           {more.map((t) => (
             <li key={t.id} className="flex items-baseline gap-1.5 text-xs text-gray-600">
               <span className="shrink-0 text-gray-400">·</span>
@@ -318,13 +356,27 @@ function ProjectCard({
       )}
 
       <span className="min-h-0 flex-1" />
-      {showNext && <Progress tasks={tasks} compact />}
-      <span className="mt-0.5 flex items-baseline justify-between gap-2 pr-3 text-xs text-gray-500">
-        <span className="truncate" title="마지막 작업 날짜">
-          {lastWorkLabel(lastWork, today)}
+      {flat ? (
+        // 진행률 막대와 날짜를 한 줄에
+        <span className="flex shrink-0 items-center gap-2 pr-3 text-xs text-gray-500">
+          <span className="min-w-0 flex-1">
+            <Progress tasks={tasks} compact />
+          </span>
+          {lastWorkText}
+          {size.w === 3 && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
         </span>
-        {showNext && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
-      </span>
+      ) : (
+        <>
+          {showNext && <Progress tasks={tasks} compact />}
+          {narrow && showNext && project.deadline && (
+            <span className="mt-0.5 shrink-0 text-xs text-gray-500">마감 {project.deadline}</span>
+          )}
+          <span className="mt-0.5 flex shrink-0 items-baseline justify-between gap-2 pr-3 text-xs text-gray-500">
+            {lastWorkText}
+            {!narrow && showNext && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
+          </span>
+        </>
+      )}
     </button>
   );
 }

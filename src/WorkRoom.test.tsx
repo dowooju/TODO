@@ -305,6 +305,6 @@ describe("업무 방", () => {
     const old = screen.getByRole("button", { name: "묵은 일 열기" });
     expect(fresh.style.background).not.toBe(old.style.background);
     expect(within(old).getByText("2달 전")).toBeInTheDocument();
-    expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toMatch(/^\d+월 \d+일$/);
+    expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toBe("1일 전");
   });
 });
