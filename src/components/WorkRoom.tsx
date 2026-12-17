@@ -260,13 +260,13 @@ function ProjectCard({
   onPointerDown: (e: ReactPointerEvent) => void;
   onClickCapture: (e: ReactMouseEvent) => void;
 }) {
-  const { tags, projectTasks, openProject } = useApp();
+  const { tags, projectTasks, projectNotes, openProject } = useApp();
   const tag = tags.find((t) => t.id === project.tagId);
   const tasks = tasksOfProject(projectTasks, project.id);
   const next = nextTaskOf(tasks);
   const palette = tag ? PALETTE[tag.color] ?? PALETTE.gray : PALETTE.gray;
   const today = todayKey();
-  const lastWork = lastWorkDateOf(project);
+  const lastWork = lastWorkDateOf(project, projectNotes);
   const colors = cardColors(palette, freshness(daysSince(lastWork, today)));
   const showNext = size.w >= 2 || size.h >= 2;
   const showMore = size.w >= 2 && size.h >= 2;

@@ -14,6 +14,8 @@ import type {
   PeriodInput,
   Project,
   ProjectInput,
+  ProjectLink,
+  ProjectNote,
   ProjectStatus,
   ProjectTask,
   Settings,
@@ -60,6 +62,19 @@ export const api = {
   setProjectTaskDone: (id: string, done: boolean) => call<ProjectTask>("set_project_task_done", { id, done }),
   deleteProjectTask: (id: string) => call<void>("delete_project_task", { id }),
   reorderProjectTasks: (ids: string[]) => call<void>("reorder_project_tasks", { ids }),
+  listProjectNotes: () => call<ProjectNote[]>("list_project_notes"),
+  createProjectNote: (projectId: string, date: string, body: string) =>
+    call<ProjectNote>("create_project_note", { projectId, date, body }),
+  updateProjectNote: (id: string, date: string, body: string) => call<ProjectNote>("update_project_note", { id, date, body }),
+  deleteProjectNote: (id: string) => call<void>("delete_project_note", { id }),
+  listProjectLinks: () => call<ProjectLink[]>("list_project_links"),
+  createProjectLink: (projectId: string, name: string, url: string) =>
+    call<ProjectLink>("create_project_link", { projectId, name, url }),
+  updateProjectLink: (id: string, name: string, url: string) => call<ProjectLink>("update_project_link", { id, name, url }),
+  deleteProjectLink: (id: string) => call<void>("delete_project_link", { id }),
+  reorderProjectLinks: (ids: string[]) => call<void>("reorder_project_links", { ids }),
+  /** 기본 브라우저로 연다 (F-51) */
+  openLink: (url: string) => call<void>("open_link", { url }),
 
   listGoogleEvents: () => call<GoogleEvent[]>("list_google_events"),
 

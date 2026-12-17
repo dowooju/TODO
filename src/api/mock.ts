@@ -3,7 +3,7 @@
  * 실제 앱(Tauri)에서는 쓰이지 않는다.
  */
 import { firstFit, GRID_COLS, MAX_SPAN, type GridItem } from "../lib/grid";
-import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, Task, TaskInput } from "../types";
+import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, ProjectLink, ProjectNote, ProjectTask, Settings, Tag, Task, TaskInput } from "../types";
 
 interface MockData {
   tasks: Task[];
@@ -16,6 +16,8 @@ interface MockData {
   dayOrders?: Record<string, string[]>;
   projects?: Project[];
   projectTasks?: ProjectTask[];
+  projectNotes?: ProjectNote[];
+  projectLinks?: ProjectLink[];
 }
 
 const STORAGE_KEY = "todo-calendar-mock";
@@ -116,6 +118,33 @@ function placeUnplaced() {
     const { x, y } = firstFit(dashboardRects(), 1, 1);
     Object.assign(p, { gridX: x, gridY: y, gridW: 1, gridH: 1 });
   }
+}
+
+function getNote(id: string): ProjectNote {
+  const n = (data.projectNotes ??= []).find((x) => x.id === id);
+  if (!n) throw `항목을 찾을 수 없습니다: 작업 기록 ${id}`;
+  return n;
+}
+
+function getLink(id: string): ProjectLink {
+  const l = (data.projectLinks ??= []).find((x) => x.id === id);
+  if (!l) throw `항목을 찾을 수 없습니다: 링크 ${id}`;
+  return l;
+}
+
+function noteFields(date: string, body: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) throw "작업 기록의 날짜를 골라 주세요.";
+  const text = body.replace(/^[\r\n]+|[\r\n]+$/g, "").trimEnd();
+  if (!text.trim()) throw "작업 기록 내용을 입력해 주세요.";
+  return { date, body: text };
+}
+
+/** Rust notes_links::normalize_url 과 같은 규칙 */
+function linkUrl(url: string) {
+  const u = url.trim();
+  const rest = u.toLowerCase().replace(/^https?:\/\//, "");
+  if (rest === u.toLowerCase() || !rest || rest.startsWith("/") || /\s/.test(u)) throw "주소는 http:// 또는 https:// 로 시작해야 해요.";
+  return u;
 }
 
 function getProjectTask(id: string): ProjectTask {
@@ -230,6 +259,52 @@ const handlers: Record<string, Handler> = {
     getProject(id);
     data.projects = (data.projects ?? []).filter((p) => p.id !== id);
     data.projectTasks = (data.projectTasks ?? []).filter((t) => t.projectId !== id);
+    data.projectNotes = (data.projectNotes ?? []).filter((n) => n.projectId !== id);
+    data.projectLinks = (data.projectLinks ?? []).filter((l) => l.projectId !== id);
+  },
+  list_project_notes: () =>
+    [...(data.projectNotes ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
+  create_project_note: ({ projectId, date, body }) => {
+    getProject(projectId);
+    const ts = now();
+    const note: ProjectNote = { id: uuid(), projectId, ...noteFields(date, body), createdAt: ts, updatedAt: ts };
+    (data.projectNotes ??= []).push(note);
+    return note;
+  },
+  update_project_note: ({ id, date, body }) => Object.assign(getNote(id), noteFields(date, body), { updatedAt: now() }),
+  delete_project_note: ({ id }) => {
+    getNote(id);
+    data.projectNotes = (data.projectNotes ?? []).filter((n) => n.id !== id);
+  },
+  list_project_links: () =>
+    [...(data.projectLinks ?? [])].sort((a, b) => a.projectId.localeCompare(b.projectId) || a.sortOrder - b.sortOrder),
+  create_project_link: ({ projectId, name, url }) => {
+    getProject(projectId);
+    const list = (data.projectLinks ??= []);
+    const ts = now();
+    const link: ProjectLink = {
+      id: uuid(),
+      projectId,
+      name: name.trim(),
+      url: linkUrl(url),
+      sortOrder: Math.max(0, ...list.filter((l) => l.projectId === projectId).map((l) => l.sortOrder)) + 1,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    list.push(link);
+    return link;
+  },
+  update_project_link: ({ id, name, url }) => Object.assign(getLink(id), { name: name.trim(), url: linkUrl(url), updatedAt: now() }),
+  delete_project_link: ({ id }) => {
+    getLink(id);
+    data.projectLinks = (data.projectLinks ?? []).filter((l) => l.id !== id);
+  },
+  reorder_project_links: ({ ids }) => {
+    (ids as string[]).forEach((id, i) => (getLink(id).sortOrder = i + 1));
+  },
+  // 브라우저 미리보기에서는 새 탭으로 연다
+  open_link: ({ url }) => {
+    globalThis.open?.(linkUrl(url), "_blank", "noopener");
   },
   list_project_tasks: () =>
     [...(data.projectTasks ?? [])].sort((a, b) => a.projectId.localeCompare(b.projectId) || a.sortOrder - b.sortOrder),
@@ -305,7 +380,7 @@ const handlers: Record<string, Handler> = {
   list_google_events: () => data.googleEvents ?? [],
 };
 
-const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events", "list_periods", "list_day_orders", "list_projects", "list_project_tasks"]);
+const READ_ONLY = new Set(["list_tasks", "list_tags", "get_settings", "get_autostart", "google_status", "list_google_events", "list_periods", "list_day_orders", "list_projects", "list_project_tasks", "list_project_notes", "list_project_links", "open_link"]);
 
 export const mockBackend = {
   async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {

@@ -165,6 +165,30 @@ UPDATE projects SET
     grid_y = (SELECT (COUNT(*) - 1) / 6 FROM projects p2 WHERE p2.sort_order <= projects.sort_order);
 "#;
 
+/// v11: 작업 기록 (F-46)과 링크 모음 (F-49~F-51). 프로젝트를 지우면 함께 지워진다 (F-38)
+const V11_NOTES_LINKS: &str = r#"
+CREATE TABLE project_notes (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    date        TEXT NOT NULL,   -- YYYY-MM-DD. 가장 최근 기록의 날짜가 "마지막 작업 날짜" (F-47)
+    body        TEXT NOT NULL,   -- 여러 줄
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX idx_project_notes_project ON project_notes(project_id, date);
+
+CREATE TABLE project_links (
+    id          TEXT PRIMARY KEY,
+    project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    name        TEXT NOT NULL DEFAULT '',   -- 비어 있으면 주소를 보여준다
+    url         TEXT NOT NULL,              -- http:// 또는 https:// 만
+    sort_order  INTEGER NOT NULL,
+    created_at  TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX idx_project_links_project ON project_links(project_id, sort_order);
+"#;
+
 const MIGRATIONS: &[&str] = &[
     V1_CORE,
     V2_NOTIFICATIONS,
@@ -176,6 +200,7 @@ const MIGRATIONS: &[&str] = &[
     V8_PROJECT_TASKS,
     V9_PROJECT_MEMO,
     V10_PROJECT_GRID,
+    V11_NOTES_LINKS,
 ];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들

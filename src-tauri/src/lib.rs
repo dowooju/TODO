@@ -3,6 +3,7 @@ mod db;
 mod error;
 mod google;
 mod models;
+mod notes_links;
 mod notifier;
 mod projects;
 mod repo;
@@ -90,6 +91,16 @@ pub fn run() {
             commands::set_project_task_done,
             commands::delete_project_task,
             commands::reorder_project_tasks,
+            commands::list_project_notes,
+            commands::create_project_note,
+            commands::update_project_note,
+            commands::delete_project_note,
+            commands::list_project_links,
+            commands::create_project_link,
+            commands::update_project_link,
+            commands::delete_project_link,
+            commands::reorder_project_links,
+            commands::open_link,
             commands::list_google_events,
             commands::list_tags,
             commands::create_tag,

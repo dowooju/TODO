@@ -8,8 +8,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    DayOrder, GoogleEvent, GridItem, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
+    DayOrder, GoogleEvent, GridItem, Period, PeriodInput, Project, ProjectInput, ProjectLink, ProjectNote, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
 };
+use crate::notes_links;
 use crate::projects;
 use crate::repo;
 use crate::sync::{outbox, SyncHandle};
@@ -244,6 +245,94 @@ pub fn reorder_project_tasks(app: AppHandle, db: State<'_, Db>, ids: Vec<String>
     }
     notify_changed(&app);
     Ok(())
+}
+
+// ── 작업 기록 (F-46) ──
+
+#[tauri::command]
+pub fn list_project_notes(db: State<'_, Db>) -> AppResult<Vec<ProjectNote>> {
+    notes_links::list_project_notes(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_project_note(
+    app: AppHandle,
+    db: State<'_, Db>,
+    project_id: String,
+    date: String,
+    body: String,
+) -> AppResult<ProjectNote> {
+    let n = notes_links::create_project_note(&db.conn(), &project_id, &date, &body)?;
+    notify_changed(&app);
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn update_project_note(app: AppHandle, db: State<'_, Db>, id: String, date: String, body: String) -> AppResult<ProjectNote> {
+    let n = notes_links::update_project_note(&db.conn(), &id, &date, &body)?;
+    notify_changed(&app);
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn delete_project_note(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    notes_links::delete_project_note(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+// ── 링크 모음 (F-49~F-51) ──
+
+#[tauri::command]
+pub fn list_project_links(db: State<'_, Db>) -> AppResult<Vec<ProjectLink>> {
+    notes_links::list_project_links(&db.conn())
+}
+
+#[tauri::command]
+pub fn create_project_link(
+    app: AppHandle,
+    db: State<'_, Db>,
+    project_id: String,
+    name: String,
+    url: String,
+) -> AppResult<ProjectLink> {
+    let l = notes_links::create_project_link(&db.conn(), &project_id, &name, &url)?;
+    notify_changed(&app);
+    Ok(l)
+}
+
+#[tauri::command]
+pub fn update_project_link(app: AppHandle, db: State<'_, Db>, id: String, name: String, url: String) -> AppResult<ProjectLink> {
+    let l = notes_links::update_project_link(&db.conn(), &id, &name, &url)?;
+    notify_changed(&app);
+    Ok(l)
+}
+
+#[tauri::command]
+pub fn delete_project_link(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
+    notes_links::delete_project_link(&db.conn(), &id)?;
+    notify_changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn reorder_project_links(app: AppHandle, db: State<'_, Db>, ids: Vec<String>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        notes_links::reorder_project_links(&tx, &ids)?;
+        tx.commit()?;
+    }
+    notify_changed(&app);
+    Ok(())
+}
+
+/// 링크를 기본 브라우저로 연다 (F-51). http·https 주소만 연다
+#[tauri::command]
+pub fn open_link(app: AppHandle, url: String) -> AppResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let url = notes_links::normalize_url(&url)?;
+    app.opener().open_url(url, None::<&str>).map_err(|e| AppError::Other(e.to_string()))
 }
 
 /// 달력에 함께 보여줄 구글 캘린더 일정 (F-24)
