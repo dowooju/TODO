@@ -10,6 +10,7 @@ import {
   lastWorkDateOf,
   linksOfProject,
   nextTaskOf,
+  progressOf,
   notesOfProject,
   tasksOfProject,
   useApp,
@@ -18,7 +19,6 @@ import type { Project } from "../types";
 import { Archive } from "./Archive";
 import { LinkIcon, linkTitle } from "./LinkIcon";
 import { ProjectDetail } from "./ProjectDetail";
-import { Progress } from "./ProjectTaskList";
 
 /** ④ 업무 방 — 프로젝트 대시보드 */
 export function WorkRoom() {
@@ -209,7 +209,7 @@ function Dashboard({ projects }: { projects: Project[] }) {
             <li
               key={p.id}
               className={`absolute ${dragging ? "z-20 cursor-grabbing" : "z-10 transition-[left,top,width,height] duration-150"}`}
-              style={style}
+              style={{ ...style, fontSize: cardFontSize(rect, cell) }}
             >
               <ProjectCard
                 project={p}
@@ -254,7 +254,7 @@ function CardLinks({ projectId }: { projectId: string }) {
   const links = linksOfProject(projectLinks, projectId).slice(0, CARD_LINKS);
   if (links.length === 0) return null;
   return (
-    <span className="absolute right-3 top-3 flex gap-1" aria-label="링크">
+    <span className="absolute right-[0.85em] top-[0.85em] flex gap-[0.25em]" aria-label="링크">
       {links.map((l) => (
         <button
           key={l.id}
@@ -262,9 +262,9 @@ function CardLinks({ projectId }: { projectId: string }) {
           title={linkTitle(l.name, l.url)}
           aria-label={`${linkTitle(l.name, l.url)} 열기`}
           onClick={() => openLink(l.url)}
-          className="rounded-full bg-white/80 p-1 shadow-sm hover:bg-white"
+          className="rounded-full bg-white/80 p-[0.25em] shadow-sm hover:bg-white"
         >
-          <LinkIcon url={l.url} className="h-3.5 w-3.5" />
+          <LinkIcon url={l.url} className="h-[1.1em] w-[1.1em]" />
         </button>
       ))}
     </span>
@@ -275,17 +275,32 @@ function cellStyle(r: GridRect, cell: number) {
   return { left: r.x * cell + GAP, top: r.y * cell + GAP, width: r.w * cell - GAP * 2, height: r.h * cell - GAP * 2 };
 }
 
-/** 안 끝난 하위 할 일을 카드에 몇 개까지 보여줄지 ("다음 할 일" 다음부터) */
-const MORE_TASKS = 3;
+/**
+ * 카드의 글자 크기 (px). 카드 안의 글자·여백은 모두 em 이라 이 값 하나로 함께 커진다.
+ * 칸이 클수록(창이 넓을수록), 카드가 클수록 글자도 커져서 빈 곳이 덜 남고 눈에 잘 띈다.
+ * 1x1 은 한 칸 너비의 10% (가장 작은 창에서 14px 쯤), 3x3 은 그 1.6배.
+ * 짧은 변을 기준으로 키우고, 긴 변은 조금만 보탠다 (2x1 처럼 납작한 카드는 높이가 모자라서).
+ */
+export function cardFontSize(size: GridRect, cell: number): number {
+  const short = Math.min(size.w, size.h);
+  const long = Math.max(size.w, size.h);
+  const scale = 1 + 0.3 * (short - 1) + 0.05 * (long - short);
+  return Math.round(cell * 0.1 * scale * 10) / 10;
+}
+
+/** 안 끝난 하위 할 일을 카드에 몇 개까지 보여줄지 ("다음 할 일" 다음부터).
+ * 3x3 은 최근 작업 기록 자리가 있어 2개, 기록 없이 세로 3칸인 2x3 은 5개, 나머지는 3개 */
+const moreTasksFor = (size: GridRect) => (size.h === 3 ? (size.w === 3 ? 2 : 5) : 3);
 
 /**
  * 프로젝트 카드. 크기에 따라 보여주는 내용이 늘어난다 (④ 업무 방).
  * - 1x1: [태그], 이름, 마지막 작업 날짜
  * - 한 줄 높이(2x1, 3x1)는 세로가 좁아 [태그] 이름, 다음 할 일, 진행률·날짜를 한 줄씩만 쓴다
- * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
  * - 가로나 세로 2칸 이상: + 다음 할 일, 진행률, 마감일
- * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개
+ * - 2x2 이상: + 한 줄 목표, 안 끝난 하위 할 일 몇 개, 링크 아이콘
  * - 3x3: + 가장 최근 작업 기록
+ * 카드 색은 태그 색이고, 마지막 작업 날짜가 오래될수록 연해진다 (F-48). 태그가 없으면 회색.
+ * 글자 크기는 바깥 li 의 font-size(cardFontSize)를 따른다.
  */
 function ProjectCard({
   project,
@@ -315,27 +330,48 @@ function ProjectCard({
   /** 가로 한 칸(1x2, 1x3): 마지막 작업 날짜와 마감일을 한 줄에 못 넣어 두 줄로 쓴다 */
   const narrow = size.w === 1;
   // 오른쪽 위 링크 아이콘(CardLinks)에 글자가 가리지 않게 비워 둘 너비
-  const linkRoom = showMore ? Math.min(linksOfProject(projectLinks, project.id).length, CARD_LINKS) * 24 : 0;
+  const linkRoom = showMore ? `${Math.min(linksOfProject(projectLinks, project.id).length, CARD_LINKS) * 1.85}em` : 0;
   const latestNote = size.w === 3 && size.h === 3 ? notesOfProject(projectNotes, project.id)[0] : undefined;
-  const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, MORE_TASKS) : [];
+  const more = showMore ? tasks.filter((t) => !t.done && t !== next).slice(0, moreTasksFor(size)) : [];
+  const { done, total } = progressOf(tasks);
   const nextTitle = next ? next.title : <span className="font-normal text-gray-400">다음 할 일을 정해보세요</span>;
   const lastWorkText = (
     <span className="truncate" title="마지막 작업 날짜">
       {lastWorkLabel(lastWork, today)}
     </span>
   );
+  const progress = total > 0 && (
+    <span className="flex min-w-0 flex-1 items-center gap-[0.5em]">
+      <span
+        role="progressbar"
+        aria-label="진행률"
+        aria-valuenow={Math.round((done / total) * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-[0.4em] min-w-0 flex-1 overflow-hidden rounded-full bg-black/10"
+      >
+        <span className="block h-full rounded-full bg-[#e0789b]" style={{ width: `${(done / total) * 100}%` }} />
+      </span>
+      <span className="shrink-0">
+        {done}/{total}
+      </span>
+    </span>
+  );
   const badges = (
     <>
       {project.status === "paused" && (
-        <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-gray-500">보류</span>
+        <span className="shrink-0 rounded-full bg-white/80 px-[0.55em] py-[0.1em] text-[0.78em] font-semibold text-gray-500">
+          보류
+        </span>
       )}
       {tag && (
-        <span className="shrink-0 text-xs font-bold" style={{ color: palette.text }}>
+        <span className="shrink-0 text-[0.85em] font-bold" style={{ color: palette.text }}>
           [{tag.name}]
         </span>
       )}
     </>
   );
+  const small = "text-[0.85em] text-gray-500";
 
   return (
     <button
@@ -344,30 +380,30 @@ function ProjectCard({
       onPointerDown={onPointerDown}
       onClickCapture={onClickCapture}
       onClick={() => openProject(project.id)}
-      className={`flex h-full w-full touch-none flex-col overflow-hidden rounded-xl border text-left transition-shadow ${
-        flat ? "px-3 py-2.5" : "p-3"
+      className={`flex h-full w-full touch-none flex-col overflow-hidden rounded-xl border text-left leading-snug transition-shadow ${
+        flat ? "px-[0.85em] py-[0.7em]" : "p-[0.85em]"
       } ${dragging ? "cursor-grabbing shadow-lg" : "shadow-sm hover:shadow-md"}`}
       style={{ background: colors.bg, borderColor: colors.border }}
     >
       {flat ? (
         // 한 줄 높이: [태그] 이름 / 다음 할 일 / 진행률·날짜, 모두 한 줄씩
-        <span className="flex min-w-0 shrink-0 items-center gap-1.5">
+        <span className="flex min-w-0 shrink-0 items-center gap-[0.4em]">
           {badges}
-          <span className="truncate text-[15px] font-bold text-gray-800">{project.name}</span>
+          <span className="truncate text-[1.07em] font-bold text-gray-800">{project.name}</span>
         </span>
       ) : (
         <>
           {(tag || project.status === "paused") && (
             <span
-              className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5"
+              className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-[0.4em] gap-y-[0.15em]"
               style={{ paddingRight: linkRoom }}
             >
               {badges}
             </span>
           )}
           <span
-            className={`mt-0.5 shrink-0 font-bold leading-snug text-gray-800 ${
-              showNext && !narrow ? "line-clamp-1 text-[15px]" : "line-clamp-2 text-sm"
+            className={`mt-[0.15em] shrink-0 text-[1.07em] font-bold text-gray-800 ${
+              showNext && !narrow ? "line-clamp-1" : "line-clamp-2"
             }`}
             style={{ paddingRight: linkRoom }}
           >
@@ -375,28 +411,31 @@ function ProjectCard({
           </span>
         </>
       )}
-      {showMore && project.goal && <span className="mt-0.5 line-clamp-1 shrink-0 text-xs text-gray-500">{project.goal}</span>}
+      {showMore && project.goal && <span className={`mt-[0.15em] line-clamp-1 shrink-0 ${small}`}>{project.goal}</span>}
 
       {showNext &&
         (flat ? (
-          <span className="mt-1 flex min-w-0 shrink-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-[11px] font-semibold text-gray-500">다음</span>
-            <span className="truncate text-sm font-semibold text-gray-800">{nextTitle}</span>
+          <span className="mt-[0.3em] flex min-w-0 shrink-0 items-baseline gap-[0.4em]">
+            <span className="shrink-0 text-[0.78em] font-semibold text-gray-500">다음</span>
+            <span className="truncate font-semibold text-gray-800">{nextTitle}</span>
           </span>
         ) : (
           <>
-            <span className="mt-2 shrink-0 text-[11px] font-semibold text-gray-500">다음 할 일</span>
-            <span
-              className={`line-clamp-2 shrink-0 font-semibold leading-snug text-gray-800 ${narrow ? "text-sm" : "text-[15px]"}`}
-            >
-              {nextTitle}
-            </span>
+            <span className="mt-[0.6em] shrink-0 text-[0.78em] font-semibold text-gray-500">다음 할 일</span>
+            <span className="line-clamp-2 shrink-0 text-[1.07em] font-semibold text-gray-800">{nextTitle}</span>
           </>
         ))}
       {more.length > 0 && (
-        <ul className="mt-1.5 min-h-0 space-y-0.5 overflow-hidden" aria-label={`${project.name} 남은 할 일`}>
+        // 자리가 모자라면 줄 중간에서 자르지 않고, 들어가는 줄까지만 보인다
+        // (세로 방향 flex-wrap: 넘치는 줄은 옆 열로 넘어가 overflow 로 가려진다)
+        <ul
+          className="mt-[0.4em] flex min-h-0 shrink flex-col flex-wrap gap-y-[0.15em] overflow-hidden"
+          aria-label={`${project.name} 남은 할 일`}
+        >
+          {/* 높이 0 인 첫 줄: flex-wrap 은 첫 항목을 늘 남기므로, 진짜 첫 줄도 안 들어가면 숨겨지게 한다 */}
+          <li aria-hidden className="-mb-[0.15em] h-0 w-full" />
           {more.map((t) => (
-            <li key={t.id} className="flex items-baseline gap-1.5 text-xs text-gray-600">
+            <li key={t.id} className="flex w-full items-baseline gap-[0.4em] text-[0.85em] text-gray-600">
               <span className="shrink-0 text-gray-400">·</span>
               <span className="truncate">{t.title}</span>
             </li>
@@ -405,29 +444,25 @@ function ProjectCard({
       )}
 
       {latestNote && (
-        <span className="mt-2 min-h-0 shrink overflow-hidden rounded-lg bg-white/60 px-2.5 py-1.5" title="가장 최근 작업 기록">
-          <span className="block text-[11px] font-semibold text-gray-500">최근 작업 기록 · {dayLabel(latestNote.date)}</span>
-          <span className="line-clamp-3 whitespace-pre-line text-xs leading-5 text-gray-700">{latestNote.body}</span>
+        <span className="mt-[0.6em] shrink-0 rounded-lg bg-white/60 px-[0.7em] py-[0.45em]" title="가장 최근 작업 기록">
+          <span className="block text-[0.78em] font-semibold text-gray-500">최근 작업 기록 · {dayLabel(latestNote.date)}</span>
+          <span className="line-clamp-2 whitespace-pre-line text-[0.85em] text-gray-700">{latestNote.body}</span>
         </span>
       )}
 
       <span className="min-h-0 flex-1" />
       {flat ? (
         // 진행률 막대와 날짜를 한 줄에
-        <span className="flex shrink-0 items-center gap-2 pr-3 text-xs text-gray-500">
-          <span className="min-w-0 flex-1">
-            <Progress tasks={tasks} compact />
-          </span>
+        <span className={`flex shrink-0 items-center gap-[0.6em] pr-[0.9em] ${small}`}>
+          {progress || <span className="flex-1" />}
           {lastWorkText}
           {size.w === 3 && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
         </span>
       ) : (
         <>
-          {showNext && <Progress tasks={tasks} compact />}
-          {narrow && showNext && project.deadline && (
-            <span className="mt-0.5 shrink-0 text-xs text-gray-500">마감 {project.deadline}</span>
-          )}
-          <span className="mt-0.5 flex shrink-0 items-baseline justify-between gap-2 pr-3 text-xs text-gray-500">
+          {showNext && progress && <span className={`flex shrink-0 ${small}`}>{progress}</span>}
+          {narrow && showNext && project.deadline && <span className={`mt-[0.15em] shrink-0 ${small}`}>마감 {project.deadline}</span>}
+          <span className={`mt-[0.15em] flex shrink-0 items-baseline justify-between gap-[0.6em] pr-[0.9em] ${small}`}>
             {lastWorkText}
             {!narrow && showNext && project.deadline && <span className="shrink-0">마감 {project.deadline}</span>}
           </span>
