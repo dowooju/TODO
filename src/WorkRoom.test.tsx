@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
@@ -7,20 +7,28 @@ import { useApp } from "./store";
 import { todayKey } from "./lib/dates";
 import type { Project } from "./types";
 
-const project = (id: string, name: string, extra: Partial<Project> = {}): Project => ({
-  id,
-  name,
-  tagId: null,
-  goal: "",
-  memo: "",
-  status: "active",
-  deadline: null,
-  sortOrder: 1,
-  completedAt: null,
-  createdAt: "",
-  updatedAt: "",
-  ...extra,
-});
+const project = (id: string, name: string, extra: Partial<Project> = {}): Project => {
+  const sortOrder = extra.sortOrder ?? 1;
+  return {
+    id,
+    name,
+    tagId: null,
+    goal: "",
+    memo: "",
+    status: "active",
+    deadline: null,
+    sortOrder,
+    completedAt: null,
+    createdAt: "",
+    updatedAt: "",
+    // 기본은 만든 순서대로 첫 줄에 1x1
+    gridX: sortOrder - 1,
+    gridY: 0,
+    gridW: 1,
+    gridH: 1,
+    ...extra,
+  };
+};
 
 beforeEach(() => {
   mockBackend.reset();
@@ -70,19 +78,7 @@ describe("업무 방", () => {
   it("카드를 누르면 상세가 열리고, 돌아가기·업무 방 탭으로 대시보드에 돌아온다", async () => {
     mockBackend.reset({
       projects: [
-        {
-          id: "p1",
-          name: "Ceph 프로젝트",
-          tagId: "tag-job",
-          goal: "클러스터 구축",
-          memo: "",
-          status: "active",
-          deadline: "2027-01-31",
-          sortOrder: 1,
-          completedAt: null,
-          createdAt: "",
-          updatedAt: "",
-        },
+        project("p1", "Ceph 프로젝트", { tagId: "tag-job", goal: "클러스터 구축", deadline: "2027-01-31" }),
       ],
     });
     const user = await openWorkRoom();
@@ -102,7 +98,7 @@ describe("업무 방", () => {
   it("상세에서 프로젝트를 지우면 대시보드로 돌아간다 (F-38)", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        project("p1", "A"),
       ],
     });
     const user = await openWorkRoom();
@@ -115,11 +111,8 @@ describe("업무 방", () => {
   });
 
   it("하위 할 일을 추가·완료하면 다음 할 일과 진행률이 바뀐다 (F-39~F-41)", async () => {
-    mockBackend.reset({
-      projects: [
-        { id: "p1", name: "Ceph", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
-      ],
-    });
+    // 다음 할 일은 2칸 이상 카드에 보인다
+    mockBackend.reset({ projects: [project("p1", "Ceph", { gridW: 2 })] });
     const user = await openWorkRoom();
     expect(await screen.findByText("다음 할 일을 정해보세요")).toBeInTheDocument();
 
@@ -145,7 +138,7 @@ describe("업무 방", () => {
   it("하위 할 일 제목을 더블 클릭해 고치고, 지울 수 있다", async () => {
     mockBackend.reset({
       projects: [
-        { id: "p1", name: "A", tagId: null, goal: "", memo: "", status: "active", deadline: null, sortOrder: 1, completedAt: null, createdAt: "", updatedAt: "" },
+        project("p1", "A"),
       ],
       projectTasks: [{ id: "t1", projectId: "p1", title: "구상", done: false, sortOrder: 1, createdAt: "", updatedAt: "" }],
     });
@@ -185,14 +178,14 @@ describe("업무 방", () => {
     expect(screen.getByRole("button", { name: "Ceph 열기" })).toBeInTheDocument();
   });
 
-  it("보류한 프로젝트는 진행 중 뒤에 보류 표시와 함께 나온다", async () => {
+  it("보류한 프로젝트도 자리는 그대로이고 보류 표시가 붙는다 (F-62)", async () => {
     mockBackend.reset({
       projects: [project("p1", "A", { status: "paused" }), project("p2", "B", { sortOrder: 2 })],
     });
     await openWorkRoom();
     const list = await screen.findByRole("list", { name: "프로젝트 목록" });
-    const names = within(list).getAllByRole("button").map((el) => el.getAttribute("aria-label"));
-    expect(names).toEqual(["B 열기", "A 열기"]);
+    const names = within(list).getAllByRole("button", { name: /열기$/ }).map((el) => el.getAttribute("aria-label"));
+    expect(names).toEqual(["A 열기", "B 열기"]);
     expect(within(list).getByText("보류")).toBeInTheDocument();
   });
 
@@ -234,5 +227,84 @@ describe("업무 방", () => {
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "메모 크게 보기" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "메모" }).className).not.toContain("absolute");
+  });
+
+  it("카드 크기에 따라 보여주는 내용이 늘어난다", async () => {
+    mockBackend.reset({
+      projects: [
+        project("p1", "작은", { goal: "작은 목표" }),
+        project("p2", "넓은", { goal: "넓은 목표", gridX: 1, gridW: 2 }),
+        project("p3", "큰", { goal: "큰 목표", gridX: 3, gridW: 3, gridH: 2 }),
+      ],
+      projectTasks: ["p1", "p2", "p3"].flatMap((pid) =>
+        [1, 2, 3].map((n) => ({ id: `${pid}-${n}`, projectId: pid, title: `${pid} 할 일 ${n}`, done: false, sortOrder: n, createdAt: "", updatedAt: "" })),
+      ),
+    });
+    await openWorkRoom();
+    const card = (name: string) => screen.getByRole("button", { name: `${name} 열기` });
+    await screen.findByRole("button", { name: "작은 열기" });
+    // 1x1: 이름만
+    expect(within(card("작은")).queryByText("다음 할 일")).not.toBeInTheDocument();
+    // 2x1: 다음 할 일과 진행률, 목표는 아직 없음
+    expect(within(card("넓은")).getByText("p2 할 일 1")).toBeInTheDocument();
+    expect(within(card("넓은")).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(card("넓은")).queryByText("넓은 목표")).not.toBeInTheDocument();
+    // 3x2: 목표와 남은 할 일까지
+    expect(within(card("큰")).getByText("큰 목표")).toBeInTheDocument();
+    const rest = within(within(card("큰")).getByRole("list", { name: "큰 남은 할 일" })).getAllByRole("listitem");
+    expect(rest.map((li) => li.textContent)).toEqual(["·p3 할 일 2", "·p3 할 일 3"]);
+  });
+
+  // jsdom 에서는 너비를 잴 수 없어 대시보드가 840px 로 그려진다 → 한 칸 140px
+  const CELL = 140;
+  const dragBy = (el: Element, dx: number, dy: number) => {
+    fireEvent.pointerDown(el, { button: 0, pointerId: 1, clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 50 + dx / 2, clientY: 50 + dy / 2 });
+    fireEvent.pointerMove(el, { pointerId: 1, clientX: 50 + dx, clientY: 50 + dy });
+    fireEvent.pointerUp(el, { pointerId: 1, clientX: 50 + dx, clientY: 50 + dy });
+  };
+  const savedGrid = async () =>
+    Object.fromEntries(
+      (await mockBackend.call<Project[]>("list_projects")).map((p) => [p.name, [p.gridX, p.gridY, p.gridW, p.gridH]]),
+    );
+
+  it("카드를 끌어 옮기면 겹친 카드가 아래로 밀리고, 자리가 저장된다 (F-59, F-60)", async () => {
+    mockBackend.reset({ projects: [project("p1", "A"), project("p2", "B", { sortOrder: 2 })] });
+    const user = await openWorkRoom();
+    const a = await screen.findByRole("button", { name: "A 열기" });
+    // A 를 오른쪽으로 한 칸 → B 자리
+    dragBy(a, CELL, 0);
+    await screen.findByRole("button", { name: "A 열기" });
+    await expect.poll(savedGrid).toEqual({ A: [1, 0, 1, 1], B: [1, 1, 1, 1] });
+    // 끌기 뒤에는 상세가 열리지 않는다
+    expect(screen.queryByRole("region", { name: "A 상세" })).not.toBeInTheDocument();
+    // 그냥 누르면 상세가 열린다
+    await user.click(screen.getByRole("button", { name: "A 열기" }));
+    expect(screen.getByRole("region", { name: "A 상세" })).toBeInTheDocument();
+  });
+
+  it("오른쪽 아래 손잡이를 끌어 크기를 바꾼다. 최대 3x3 (F-58)", async () => {
+    mockBackend.reset({ projects: [project("p1", "A"), project("p2", "B", { sortOrder: 2 })] });
+    await openWorkRoom();
+    const a = await screen.findByRole("button", { name: "A 열기" });
+    const handle = a.parentElement!.querySelector('[title="끌어서 크기 바꾸기"]')!;
+    dragBy(handle, CELL * 5, CELL * 5);
+    await expect.poll(savedGrid).toEqual({ A: [0, 0, 3, 3], B: [1, 3, 1, 1] });
+  });
+
+  it("오래 손대지 않은 프로젝트 카드는 연하고, 마지막 작업 날짜를 달 단위로 보여준다 (F-47, F-48)", async () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    mockBackend.reset({
+      projects: [
+        project("p1", "새 일", { tagId: "tag-job", createdAt: ago(1) }),
+        project("p2", "묵은 일", { tagId: "tag-job", sortOrder: 2, createdAt: ago(75) }),
+      ],
+    });
+    await openWorkRoom();
+    const fresh = await screen.findByRole("button", { name: "새 일 열기" });
+    const old = screen.getByRole("button", { name: "묵은 일 열기" });
+    expect(fresh.style.background).not.toBe(old.style.background);
+    expect(within(old).getByText("2달 전")).toBeInTheDocument();
+    expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toMatch(/^\d+월 \d+일$/);
   });
 });

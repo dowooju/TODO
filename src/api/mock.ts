@@ -2,6 +2,7 @@
  * 브라우저 전용 mock 백엔드. Rust 쪽 repo.rs 와 같은 규칙을 흉내 낸다.
  * 실제 앱(Tauri)에서는 쓰이지 않는다.
  */
+import { firstFit, GRID_COLS, MAX_SPAN, type GridItem } from "../lib/grid";
 import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, Task, TaskInput } from "../types";
 
 interface MockData {
@@ -101,6 +102,22 @@ function getProject(id: string): Project {
   return p;
 }
 
+/** 대시보드에 놓인 카드(진행 중·보류)의 자리 */
+function dashboardRects(except?: string) {
+  return (data.projects ?? [])
+    .filter((p) => p.status !== "done" && p.id !== except && p.gridX != null)
+    .map((p) => ({ x: p.gridX, y: p.gridY, w: p.gridW, h: p.gridH }));
+}
+
+/** 격자 칸이 생기기 전에 저장된 mock 데이터는 1x1 로 빈칸에 채운다 (Rust 마이그레이션 v10 과 같은 결과) */
+function placeUnplaced() {
+  for (const p of [...(data.projects ?? [])].sort((a, b) => a.sortOrder - b.sortOrder)) {
+    if (p.gridX != null) continue;
+    const { x, y } = firstFit(dashboardRects(), 1, 1);
+    Object.assign(p, { gridX: x, gridY: y, gridW: 1, gridH: 1 });
+  }
+}
+
 function getProjectTask(id: string): ProjectTask {
   const t = (data.projectTasks ??= []).find((x) => x.id === id);
   if (!t) throw `항목을 찾을 수 없습니다: 하위 할 일 ${id}`;
@@ -162,11 +179,14 @@ const handlers: Record<string, Handler> = {
   delete_period: ({ id }) => {
     data.periods = (data.periods ?? []).filter((p) => p.id !== id);
   },
-  list_projects: () =>
-    [...(data.projects ?? [])].map((p) => ({ ...p, memo: p.memo ?? "" })).sort((a, b) => a.sortOrder - b.sortOrder),
+  list_projects: () => {
+    placeUnplaced();
+    return [...(data.projects ?? [])].map((p) => ({ ...p, memo: p.memo ?? "" })).sort((a, b) => a.sortOrder - b.sortOrder);
+  },
   create_project: ({ input }) => {
     const ts = now();
     const list = (data.projects ??= []);
+    const { x, y } = firstFit(dashboardRects(), 1, 1);
     const project: Project = {
       id: uuid(),
       ...normalizeProject(input),
@@ -176,6 +196,10 @@ const handlers: Record<string, Handler> = {
       completedAt: null,
       createdAt: ts,
       updatedAt: ts,
+      gridX: x,
+      gridY: y,
+      gridW: 1,
+      gridH: 1,
     };
     list.push(project);
     return project;
@@ -186,7 +210,21 @@ const handlers: Record<string, Handler> = {
     const p = getProject(id);
     if (p.status === status) return p;
     const ts = now();
-    return Object.assign(p, { status, completedAt: status === "done" ? ts : null, updatedAt: ts });
+    const wasDone = p.status === "done";
+    Object.assign(p, { status, completedAt: status === "done" ? ts : null, updatedAt: ts });
+    // 보관함에서 되돌리면 원래 크기로, 처음 나오는 빈자리에 (F-62)
+    if (wasDone) {
+      const { x, y } = firstFit(dashboardRects(p.id), p.gridW, p.gridH);
+      Object.assign(p, { gridX: x, gridY: y });
+    }
+    return p;
+  },
+  set_project_layout: ({ items }) => {
+    for (const it of items as GridItem[]) {
+      const ok = it.w >= 1 && it.w <= MAX_SPAN && it.h >= 1 && it.h <= MAX_SPAN && it.x >= 0 && it.y >= 0 && it.x + it.w <= GRID_COLS;
+      if (!ok) throw `카드 자리가 격자를 벗어났습니다: ${it.id}`;
+      Object.assign(getProject(it.id), { gridX: it.x, gridY: it.y, gridW: it.w, gridH: it.h });
+    }
   },
   delete_project: ({ id }) => {
     getProject(id);

@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::models::{
-    DayOrder, GoogleEvent, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
+    DayOrder, GoogleEvent, GridItem, Period, PeriodInput, Project, ProjectInput, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
 };
 use crate::projects;
 use crate::repo;
@@ -180,6 +180,18 @@ pub fn set_project_status(app: AppHandle, db: State<'_, Db>, id: String, status:
     let p = projects::set_project_status(&db.conn(), &id, &status)?;
     notify_changed(&app);
     Ok(p)
+}
+
+#[tauri::command]
+pub fn set_project_layout(app: AppHandle, db: State<'_, Db>, items: Vec<GridItem>) -> AppResult<()> {
+    {
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        projects::set_project_layout(&tx, &items)?;
+        tx.commit()?;
+    }
+    notify_changed(&app);
+    Ok(())
 }
 
 #[tauri::command]

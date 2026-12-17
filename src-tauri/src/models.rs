@@ -110,6 +110,22 @@ pub struct Project {
     pub completed_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// 대시보드 격자 위치·크기 (F-57~F-62). 가로 6칸, 크기는 1~3칸
+    pub grid_x: i64,
+    pub grid_y: i64,
+    pub grid_w: i64,
+    pub grid_h: i64,
+}
+
+/// 대시보드에서 옮기거나 크기를 바꾼 카드 하나의 자리
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GridItem {
+    pub id: String,
+    pub x: i64,
+    pub y: i64,
+    pub w: i64,
+    pub h: i64,
 }
 
 /// 프로젝트 추가/수정 시 화면에서 보내는 값 (이름만 필수)

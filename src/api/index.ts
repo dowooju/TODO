@@ -22,6 +22,7 @@ import type {
   Task,
   TaskInput,
 } from "../types";
+import type { GridItem } from "../lib/grid";
 import { mockBackend } from "./mock";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -51,6 +52,7 @@ export const api = {
   updateProject: (id: string, input: ProjectInput) => call<Project>("update_project", { id, input }),
   setProjectMemo: (id: string, memo: string) => call<Project>("set_project_memo", { id, memo }),
   setProjectStatus: (id: string, status: ProjectStatus) => call<Project>("set_project_status", { id, status }),
+  setProjectLayout: (items: GridItem[]) => call<void>("set_project_layout", { items }),
   deleteProject: (id: string) => call<void>("delete_project", { id }),
   listProjectTasks: () => call<ProjectTask[]>("list_project_tasks"),
   createProjectTask: (projectId: string, title: string) => call<ProjectTask>("create_project_task", { projectId, title }),
