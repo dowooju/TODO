@@ -11,6 +11,8 @@ export interface Task {
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+  /** 프로젝트에서 복사해 온 할 일이면 그 프로젝트 (F-43). 프로젝트를 지우면 null */
+  projectId?: string | null;
 }
 
 export interface TaskInput {

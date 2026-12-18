@@ -7,12 +7,13 @@ import { Checkbox, TagLabel, btnOutline, btnPrimary } from "./common";
 
 /** ③ 체크리스트 항목 선택 시 — 오른쪽 상세 화면 (F-6, F-9) */
 export function TaskDetail({ taskId }: { taskId: string }) {
-  const { tasks, tags, openDetail, toggleDone, openForm, deleteTask, updateTask } = useApp();
+  const { tasks, tags, projects, openDetail, toggleDone, openForm, deleteTask, updateTask, openProject } = useApp();
   const [confirming, setConfirming] = useState(false);
   const [editing, setEditing] = useState<"title" | "description" | null>(null);
   const task = tasks.find((t) => t.id === taskId);
   if (!task) return null;
   const tag = tags.find((t) => t.id === task.tagId);
+  const project = task.projectId ? projects.find((p) => p.id === task.projectId) : undefined;
 
   const save = (patch: Partial<Pick<Task, "title" | "description">>) => {
     setEditing(null);
@@ -55,6 +56,21 @@ export function TaskDetail({ taskId }: { taskId: string }) {
       <dl className="mt-5 grid grid-cols-[3rem_1fr] gap-y-1.5 text-sm">
         <dt className="text-gray-400">태그</dt>
         <dd>{tag ? <span style={{ color: paletteOf(tag).text }} className="font-bold">[{tag.name}]</span> : <span className="text-gray-400">없음</span>}</dd>
+        {project && (
+          <>
+            <dt className="text-gray-400">프로젝트</dt>
+            <dd>
+              {/* 누르면 업무 방의 그 프로젝트로 간다 */}
+              <button
+                type="button"
+                onClick={() => openProject(project.id)}
+                className="font-semibold text-gray-700 underline decoration-gray-300 underline-offset-2 hover:text-gray-900"
+              >
+                {project.name} ›
+              </button>
+            </dd>
+          </>
+        )}
         <dt className="text-gray-400">날짜</dt>
         <dd className="text-gray-700">{task.date ? fullDateLabel(task.date) : "언젠가"}</dd>
         <dt className="text-gray-400">마감</dt>

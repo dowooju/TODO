@@ -218,7 +218,7 @@ pub fn list_project_tasks(conn: &Connection) -> AppResult<Vec<ProjectTask>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-fn get_project_task(conn: &Connection, id: &str) -> AppResult<ProjectTask> {
+pub fn get_project_task(conn: &Connection, id: &str) -> AppResult<ProjectTask> {
     conn.query_row(
         &format!("SELECT {PROJECT_TASK_COLUMNS} FROM project_tasks WHERE id = ?1"),
         [id],

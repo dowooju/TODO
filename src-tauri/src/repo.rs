@@ -60,7 +60,7 @@ pub(crate) fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> App
 // ───────────────────────── 할 일 ─────────────────────────
 
 const TASK_COLUMNS: &str =
-    "id, title, description, date, due_time, tag_id, done, sort_order, created_at, updated_at";
+    "id, title, description, date, due_time, tag_id, done, sort_order, created_at, updated_at, project_id";
 
 fn row_to_task(r: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
@@ -74,6 +74,7 @@ fn row_to_task(r: &Row) -> rusqlite::Result<Task> {
         sort_order: r.get(7)?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        project_id: r.get(10)?,
     })
 }
 

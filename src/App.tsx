@@ -11,10 +11,12 @@ import { TaskFormModal } from "./components/TaskFormModal";
 import { TopBar } from "./components/TopBar";
 import { WeekView } from "./components/WeekView";
 import { WorkRoom } from "./components/WorkRoom";
+import { todayKey } from "./lib/dates";
+import { hoveredDate } from "./lib/pasteTarget";
 import { useApp } from "./store";
 
 export default function App() {
-  const { load, loadGoogle, google, googleSkipped, error, clearError } = useApp();
+  const { load, loadGoogle, google, googleSkipped, error, clearError, notice, showNotice } = useApp();
 
   useEffect(() => {
     load();
@@ -33,12 +35,28 @@ export default function App() {
     return () => clearTimeout(t);
   }, [error, clearError]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => showNotice(null), 3000);
+    return () => clearTimeout(t);
+  }, [notice, showNotice]);
+
+  usePasteToCalendar();
+
   // 구글 로그인은 필수 (F-23). 클라이언트 ID 없이 빌드한 개발용 앱에서만 건너뛸 수 있다.
   const needsLogin = google !== null && !google.loggedIn && !(googleSkipped && !google.configured);
 
   return (
     <>
       {google === null ? null : needsLogin ? <LoginScreen /> : <MainScreen />}
+      {notice && !error && (
+        <div
+          role="status"
+          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-gray-800 px-4 py-2 text-sm text-white shadow-lg"
+        >
+          {notice}
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -49,6 +67,26 @@ export default function App() {
       )}
     </>
   );
+}
+
+/**
+ * 내 달력에서 Ctrl+V: 업무 방에서 복사해 둔 하위 할 일을 붙여넣는다 (F-42).
+ * 날짜는 주간 화면이면 보고 있는 날짜, 월간 화면이면 마우스가 올라간 날짜 칸, 둘 다 아니면 오늘.
+ */
+function usePasteToCalendar() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v" || e.repeat) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
+      const s = useApp.getState();
+      if (s.tab !== "calendar" || !s.clipboard || s.form || s.periodForm || s.projectForm) return;
+      e.preventDefault();
+      const date = s.view === "week" ? s.selectedDate : (hoveredDate() ?? todayKey());
+      s.pasteProjectTask(date);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 }
 
 function MainScreen() {

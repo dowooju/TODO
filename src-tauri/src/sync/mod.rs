@@ -189,7 +189,11 @@ fn push_item(db: &Db, cal: &Calendar, item: &Item) -> AppResult<bool> {
         }
     };
 
-    let body = event_body(&task);
+    let project = match task.project_id.as_deref() {
+        Some(pid) => crate::copies::project_name(&db.conn(), pid)?,
+        None => None,
+    };
+    let body = event_body(&task, project.as_deref());
     let saved = match etag {
         // 아직 구글에 없음 → 생성. 같은 ID 가 이미 있으면(재시도, 삭제됐던 일정) 409 → 덮어쓰기
         None => match cal.insert(&body)? {

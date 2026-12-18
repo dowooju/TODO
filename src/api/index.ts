@@ -38,6 +38,8 @@ export const api = {
   createTask: (input: TaskInput) => call<Task>("create_task", { input }),
   updateTask: (id: string, input: TaskInput) => call<Task>("update_task", { id, input }),
   setTaskDone: (id: string, done: boolean) => call<Task>("set_task_done", { id, done }),
+  /** 하위 할 일을 달력의 그 날짜로 복사 (F-42) */
+  copyProjectTask: (projectTaskId: string, date: string) => call<Task>("copy_project_task", { projectTaskId, date }),
   setTaskDate: (id: string, date: string | null) => call<Task>("set_task_date", { id, date }),
   deleteTask: (id: string) => call<void>("delete_task", { id }),
   reorderTasks: (ids: string[]) => call<void>("reorder_tasks", { ids }),
