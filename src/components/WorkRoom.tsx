@@ -275,17 +275,22 @@ function cellStyle(r: GridRect, cell: number) {
   return { left: r.x * cell + GAP, top: r.y * cell + GAP, width: r.w * cell - GAP * 2, height: r.h * cell - GAP * 2 };
 }
 
+/** 1x1 카드 글자 크기의 범위 (px). 창이 아주 넓어도 이 이상 커지지 않는다 */
+const CARD_FONT_MIN = 13;
+const CARD_FONT_MAX = 15;
+
 /**
  * 카드의 글자 크기 (px). 카드 안의 글자·여백은 모두 em 이라 이 값 하나로 함께 커진다.
- * 칸이 클수록(창이 넓을수록), 카드가 클수록 글자도 커져서 빈 곳이 덜 남고 눈에 잘 띈다.
- * 1x1 은 한 칸 너비의 10% (가장 작은 창에서 14px 쯤), 3x3 은 그 1.6배.
- * 짧은 변을 기준으로 키우고, 긴 변은 조금만 보탠다 (2x1 처럼 납작한 카드는 높이가 모자라서).
+ * 1x1 은 한 칸 너비의 10% 를 13~15px 안으로 맞춘 값이고, 큰 카드는 조금만 더 키운다:
+ * 짧은 변이 한 칸 늘 때마다 12%, 긴 변은 한 칸에 3% (3x3 은 1x1 의 1.24배, 최대 18.6px).
+ * 너무 키우면 부담스러워서 "조금 더 눈에 띄는" 정도로만 둔다.
  */
 export function cardFontSize(size: GridRect, cell: number): number {
   const short = Math.min(size.w, size.h);
   const long = Math.max(size.w, size.h);
-  const scale = 1 + 0.3 * (short - 1) + 0.05 * (long - short);
-  return Math.round(cell * 0.1 * scale * 10) / 10;
+  const base = Math.min(CARD_FONT_MAX, Math.max(CARD_FONT_MIN, cell * 0.1));
+  const scale = 1 + 0.12 * (short - 1) + 0.03 * (long - short);
+  return Math.round(base * scale * 10) / 10;
 }
 
 /** 안 끝난 하위 할 일을 카드에 몇 개까지 보여줄지 ("다음 할 일" 다음부터).
