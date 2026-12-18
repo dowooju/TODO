@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { mockBackend } from "./api/mock";
 import { useApp } from "./store";
-import { cardFontSize } from "./components/WorkRoom";
+import { cardType } from "./components/WorkRoom";
 import { todayKey } from "./lib/dates";
 import type { Project } from "./types";
 
@@ -67,7 +67,11 @@ describe("업무 방", () => {
 
     const list = await screen.findByRole("list", { name: "프로젝트 목록" });
     expect(within(list).getByText("Ceph 프로젝트")).toBeInTheDocument();
-    expect(within(list).getByText("[취업]")).toBeInTheDocument();
+    // 새 카드는 1x1 이라 태그 이름 대신 태그 색으로 보인다
+    const card = within(list).getByRole("button", { name: "Ceph 프로젝트 열기" });
+    expect(card.style.background).not.toBe("");
+    const [saved] = await mockBackend.call<Project[]>("list_projects");
+    expect(saved.tagId).toBe("tag-job");
   });
 
   it("이름 없이는 추가할 수 없다", async () => {
@@ -112,8 +116,8 @@ describe("업무 방", () => {
   });
 
   it("하위 할 일을 추가·완료하면 다음 할 일과 진행률이 바뀐다 (F-39~F-41)", async () => {
-    // 다음 할 일은 2칸 이상 카드에 보인다
-    mockBackend.reset({ projects: [project("p1", "Ceph", { gridW: 2 })] });
+    // 다음 할 일은 3x3 카드에 보인다
+    mockBackend.reset({ projects: [project("p1", "Ceph", { gridW: 3, gridH: 3 })] });
     const user = await openWorkRoom();
     expect(await screen.findByText("다음 할 일을 정해보세요")).toBeInTheDocument();
 
@@ -132,8 +136,9 @@ describe("업무 방", () => {
     expect(screen.getByRole("progressbar", { name: "진행률" })).toHaveAttribute("aria-valuenow", "50");
 
     await user.click(screen.getByRole("button", { name: "업무 방으로 돌아가기" }));
-    expect(await screen.findByText("OSD 붙이기")).toBeInTheDocument();
-    expect(screen.getByText("1/2")).toBeInTheDocument();
+    const card = await screen.findByRole("button", { name: "Ceph 열기" });
+    expect(within(card).getByTitle("다음 할 일")).toHaveTextContent("→ OSD 붙이기");
+    expect(within(card).getByRole("progressbar")).toHaveAttribute("title", "진행률 1/2");
   });
 
   it("하위 할 일 제목을 더블 클릭해 고치고, 지울 수 있다", async () => {
@@ -230,30 +235,31 @@ describe("업무 방", () => {
     expect(screen.getByRole("region", { name: "메모" }).className).not.toContain("absolute");
   });
 
-  it("카드 크기에 따라 보여주는 내용이 늘어난다", async () => {
+  it("카드는 제목과 날짜가 중심이고, 3x2·2x3 은 진행률, 3x3 은 다음 할 일까지 보인다", async () => {
     mockBackend.reset({
       projects: [
         project("p1", "작은", { goal: "작은 목표" }),
-        project("p2", "넓은", { goal: "넓은 목표", gridX: 1, gridW: 2 }),
-        project("p3", "큰", { goal: "큰 목표", gridX: 3, gridW: 3, gridH: 2 }),
+        project("p2", "네모", { goal: "네모 목표", gridX: 1, gridW: 2, gridH: 2 }),
+        project("p3", "넓은", { goal: "넓은 목표", gridX: 3, gridW: 3, gridH: 2 }),
+        project("p4", "큰", { goal: "큰 목표", gridY: 2, gridW: 3, gridH: 3 }),
       ],
-      projectTasks: ["p1", "p2", "p3"].flatMap((pid) =>
-        [1, 2, 3].map((n) => ({ id: `${pid}-${n}`, projectId: pid, title: `${pid} 할 일 ${n}`, done: false, sortOrder: n, createdAt: "", updatedAt: "" })),
+      projectTasks: ["p1", "p2", "p3", "p4"].flatMap((pid) =>
+        [1, 2, 3].map((n) => ({ id: `${pid}-${n}`, projectId: pid, title: `${pid} 할 일 ${n}`, done: n === 1, sortOrder: n, createdAt: "", updatedAt: "" })),
       ),
     });
     await openWorkRoom();
     const card = (name: string) => screen.getByRole("button", { name: `${name} 열기` });
     await screen.findByRole("button", { name: "작은 열기" });
-    // 1x1: 이름만
-    expect(within(card("작은")).queryByText("다음 할 일")).not.toBeInTheDocument();
-    // 2x1: 다음 할 일과 진행률, 목표는 아직 없음
-    expect(within(card("넓은")).getByText("p2 할 일 1")).toBeInTheDocument();
-    expect(within(card("넓은")).getByRole("progressbar")).toBeInTheDocument();
-    expect(within(card("넓은")).queryByText("넓은 목표")).not.toBeInTheDocument();
-    // 3x2: 목표와 남은 할 일까지
-    expect(within(card("큰")).getByText("큰 목표")).toBeInTheDocument();
-    const rest = within(within(card("큰")).getByRole("list", { name: "큰 남은 할 일" })).getAllByRole("listitem");
-    expect(rest.map((li) => li.textContent)).toEqual(["·p3 할 일 2", "·p3 할 일 3"]);
+    for (const name of ["작은", "네모", "넓은", "큰"]) {
+      expect(within(card(name)).getByTitle("마지막 작업 날짜")).toBeInTheDocument();
+      expect(within(card(name)).queryByText(`${name} 목표`)).not.toBeInTheDocument();
+    }
+    expect(within(card("작은")).queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(within(card("네모")).queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(within(card("넓은")).getByRole("progressbar")).toHaveAttribute("title", "진행률 1/3");
+    expect(within(card("넓은")).queryByTitle("다음 할 일")).not.toBeInTheDocument();
+    expect(within(card("큰")).getByRole("progressbar")).toBeInTheDocument();
+    expect(within(card("큰")).getByTitle("다음 할 일")).toHaveTextContent("→ p4 할 일 2");
   });
 
   // jsdom 에서는 너비를 잴 수 없어 대시보드가 840px 로 그려진다 → 한 칸 140px
@@ -297,15 +303,15 @@ describe("업무 방", () => {
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
     mockBackend.reset({
       projects: [
-        project("p1", "새 일", { tagId: "tag-job", createdAt: ago(1) }),
-        project("p2", "묵은 일", { tagId: "tag-job", sortOrder: 2, createdAt: ago(75) }),
+        project("p1", "새 일", { tagId: "tag-job", createdAt: ago(1), gridW: 2, gridH: 2 }),
+        project("p2", "묵은 일", { tagId: "tag-job", sortOrder: 2, createdAt: ago(75), gridX: 2, gridW: 2, gridH: 2 }),
       ],
     });
     await openWorkRoom();
     const fresh = await screen.findByRole("button", { name: "새 일 열기" });
     const old = screen.getByRole("button", { name: "묵은 일 열기" });
     expect(fresh.style.background).not.toBe(old.style.background);
-    expect(within(old).getByText("2달 전")).toBeInTheDocument();
+    expect(within(old).getByTitle("마지막 작업 날짜").textContent).toBe("2달 전");
     expect(within(fresh).getByTitle("마지막 작업 날짜").textContent).toBe("1일 전");
   });
 
@@ -354,18 +360,18 @@ describe("업무 방", () => {
     expect(await screen.findByText(/한 줄 남겨 두면/)).toBeInTheDocument();
   });
 
-  it("3x3 카드에는 가장 최근 작업 기록이 보인다", async () => {
+  it("카드에는 작업 기록과 링크를 보여주지 않는다", async () => {
     mockBackend.reset({
       projects: [project("p1", "Ceph", { gridW: 3, gridH: 3 })],
-      projectNotes: [
-        { id: "n1", projectId: "p1", date: "2026-12-01", body: "옛 기록", createdAt: "", updatedAt: "" },
-        { id: "n2", projectId: "p1", date: "2026-12-10", body: "새 기록", createdAt: "", updatedAt: "" },
+      projectNotes: [{ id: "n1", projectId: "p1", date: "2026-12-10", body: "새 기록", createdAt: "", updatedAt: "" }],
+      projectLinks: [
+        { id: "l1", projectId: "p1", name: "노션", url: "https://www.notion.so/x", sortOrder: 1, createdAt: "", updatedAt: "" },
       ],
     });
     await openWorkRoom();
     const card = await screen.findByRole("button", { name: "Ceph 열기" });
-    expect(within(card).getByTitle("가장 최근 작업 기록")).toHaveTextContent("새 기록");
-    expect(within(card).queryByText("옛 기록")).not.toBeInTheDocument();
+    expect(within(card).queryByText("새 기록")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "노션 열기" })).not.toBeInTheDocument();
   });
 
   it("링크를 추가하면 주소에 맞는 아이콘이 붙고, 누르면 브라우저로 연다 (F-49~F-51)", async () => {
@@ -397,31 +403,11 @@ describe("업무 방", () => {
     open.mockRestore();
   });
 
-  it("2x2 이상 카드에는 링크 아이콘이 있고, 누르면 상세를 거치지 않고 바로 연다", async () => {
-    const open = vi.spyOn(window, "open").mockImplementation(() => null);
-    mockBackend.reset({
-      projects: [project("p1", "큰", { gridW: 2, gridH: 2 }), project("p2", "작은", { gridX: 2 })],
-      projectLinks: [
-        { id: "l1", projectId: "p1", name: "노션", url: "https://www.notion.so/x", sortOrder: 1, createdAt: "", updatedAt: "" },
-        { id: "l2", projectId: "p2", name: "repo", url: "https://github.com/x", sortOrder: 1, createdAt: "", updatedAt: "" },
-      ],
-    });
-    const user = await openWorkRoom();
-    await user.click(await screen.findByRole("button", { name: "노션 열기" }));
-    expect(open).toHaveBeenCalledWith("https://www.notion.so/x", "_blank", "noopener");
-    expect(screen.queryByRole("region", { name: "큰 상세" })).not.toBeInTheDocument();
-    // 1x1 카드에는 링크가 없다
-    expect(screen.queryByRole("button", { name: "repo 열기" })).not.toBeInTheDocument();
-    open.mockRestore();
-  });
 
-  it("카드 글자는 클수록 조금 커지지만, 창이 넓어도 과하게 커지지 않는다", () => {
-    const at = (w: number, h: number, cell: number) => cardFontSize({ x: 0, y: 0, w, h }, cell);
-    expect(at(1, 1, 140)).toBe(14);
-    expect(at(3, 3, 140)).toBe(17.4);
-    // 칸이 아주 커도 1x1 은 15px, 3x3 은 18.6px 까지
-    expect(at(1, 1, 400)).toBe(15);
-    expect(at(3, 3, 400)).toBe(18.6);
-    expect(at(1, 1, 100)).toBe(13);
+  it("카드가 클수록 제목과 날짜 숫자가 커진다", () => {
+    expect(cardType({ w: 1, h: 1 })).toEqual({ title: 15, stamp: 15 });
+    expect(cardType({ w: 2, h: 2 })).toEqual({ title: 22, stamp: 30 });
+    expect(cardType({ w: 3, h: 2 })).toEqual(cardType({ w: 2, h: 3 }));
+    expect(cardType({ w: 3, h: 3 })).toEqual({ title: 30, stamp: 44 });
   });
 });
