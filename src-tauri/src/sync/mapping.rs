@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 use crate::error::AppResult;
 use crate::models::Task;
+use crate::copies;
 use crate::repo;
 use crate::sync::outbox;
 
@@ -48,8 +49,8 @@ fn local_rfc3339(naive: NaiveDateTime) -> String {
         .to_rfc3339()
 }
 
-/// 구글 Calendar API 일정 본문
-pub fn event_body(task: &Task) -> Value {
+/// 구글 Calendar API 일정 본문. 프로젝트에서 복사한 할 일은 제목 뒤에 ` (프로젝트 이름)` 을 붙인다 (F-45)
+pub fn event_body(task: &Task, project: Option<&str>) -> Value {
     let date = task.date.as_deref().and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
     let (start, end) = match (date, task.due_time.as_deref().and_then(|t| NaiveTime::parse_from_str(t, "%H:%M").ok())) {
         (Some(d), Some(t)) => {
@@ -66,7 +67,8 @@ pub fn event_body(task: &Task) -> Value {
         ),
         (None, _) => (Value::Null, Value::Null),
     };
-    let summary = if task.done { format!("{DONE_PREFIX}{}", task.title) } else { task.title.clone() };
+    let title = copies::google_title(&task.title, project);
+    let summary = if task.done { format!("{DONE_PREFIX}{title}") } else { title };
     json!({
         "id": event_id(&task.id),
         "summary": summary,
@@ -230,6 +232,11 @@ pub fn apply_remote(conn: &Connection, ev: &Event) -> AppResult<bool> {
         Some(rest) => (true, rest.to_string()),
         None => (false, raw_title),
     };
+    let project = match task.project_id.as_deref() {
+        Some(pid) => copies::project_name(conn, pid)?,
+        None => None,
+    };
+    let title = copies::strip_project(&title, project.as_deref());
     let title = if title.trim().is_empty() { task.title.clone() } else { title };
     let (date, due_time) = match ev.date_and_time() {
         Some((d, t)) => (Some(d), t),
@@ -303,7 +310,7 @@ mod tests {
     fn all_day_event_ends_next_day() {
         let db = Db::open_in_memory().unwrap();
         let t = mk(&db.conn(), Some("2026-11-30"), None);
-        let body = event_body(&t);
+        let body = event_body(&t, None);
         assert_eq!(body["start"]["date"], "2026-11-30");
         assert_eq!(body["end"]["date"], "2026-12-01");
         assert_eq!(body["extendedProperties"]["private"]["appTaskId"], t.id);
@@ -313,7 +320,7 @@ mod tests {
     fn timed_event_ends_at_due_time_and_roundtrips() {
         let db = Db::open_in_memory().unwrap();
         let t = mk(&db.conn(), Some("2026-11-24"), Some("23:59"));
-        let body = event_body(&t);
+        let body = event_body(&t, None);
         assert_eq!(body["end"]["timeZone"], "Asia/Seoul");
         let ev: Event = serde_json::from_value(body).unwrap();
         assert_eq!(ev.date_and_time(), Some(("2026-11-24".into(), Some("23:59".into()))));
@@ -370,6 +377,27 @@ mod tests {
         ev.summary = Some("오래된 제목".into());
         assert!(!apply_remote(&c, &ev).unwrap());
         assert_eq!(repo::get_task(&c, &t.id).unwrap().title, t.title);
+    }
+
+    #[test]
+    fn project_copy_title_gets_project_suffix_and_loses_it_on_the_way_back() {
+        let db = Db::open_in_memory().unwrap();
+        let c = db.conn();
+        let p = crate::projects::create_project(
+            &c,
+            crate::models::ProjectInput { name: "Ceph".into(), tag_id: None, goal: String::new(), deadline: None },
+        )
+        .unwrap();
+        let src = crate::projects::create_project_task(&c, &p.id, "뭐 구상하기").unwrap();
+        let t = copies::copy_project_task(&c, &src.id, "2026-12-23").unwrap();
+        let body = event_body(&t, Some("Ceph"));
+        assert_eq!(body["summary"], "뭐 구상하기 (Ceph)");
+
+        let mut ev = remote(&t, "\"e9\"", "2099-01-01T00:00:00Z");
+        ev.summary = Some("뭐 구상하기 끝 (Ceph)".into());
+        assert!(apply_remote(&c, &ev).unwrap());
+        let after = repo::get_task(&c, &t.id).unwrap();
+        assert_eq!((after.title.as_str(), after.project_id.as_deref()), ("뭐 구상하기 끝", Some(p.id.as_str())));
     }
 
     #[test]

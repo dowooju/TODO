@@ -15,6 +15,8 @@ pub struct Task {
     pub sort_order: i64,
     pub created_at: String,
     pub updated_at: String,
+    /// 프로젝트에서 복사해 온 할 일이면 그 프로젝트 (F-43)
+    pub project_id: Option<String>,
 }
 
 /// 할 일 추가/수정 시 화면에서 보내는 값 (F-7: 제목만 필수)

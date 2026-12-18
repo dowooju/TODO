@@ -189,6 +189,16 @@ CREATE TABLE project_links (
 CREATE INDEX idx_project_links_project ON project_links(project_id, sort_order);
 "#;
 
+/// 프로젝트에서 달력으로 복사한 할 일 (F-42~F-45, F-46a/b).
+/// - project_id: 어느 프로젝트에서 왔는지. 프로젝트를 지우면 복사본은 남고 연결만 끊긴다 (F-38)
+/// - auto_note_id / auto_note_line: 완료할 때 작업 기록에 자동으로 붙인 줄. 완료를 취소하면 이 줄을 지운다
+const V12_PROJECT_COPIES: &str = r#"
+ALTER TABLE tasks ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE SET NULL;
+ALTER TABLE tasks ADD COLUMN auto_note_id TEXT;
+ALTER TABLE tasks ADD COLUMN auto_note_line TEXT;
+CREATE INDEX idx_tasks_project ON tasks(project_id);
+"#;
+
 const MIGRATIONS: &[&str] = &[
     V1_CORE,
     V2_NOTIFICATIONS,
@@ -201,6 +211,7 @@ const MIGRATIONS: &[&str] = &[
     V9_PROJECT_MEMO,
     V10_PROJECT_GRID,
     V11_NOTES_LINKS,
+    V12_PROJECT_COPIES,
 ];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들

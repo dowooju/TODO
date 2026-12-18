@@ -10,6 +10,7 @@ use crate::error::{AppError, AppResult};
 use crate::models::{
     DayOrder, GoogleEvent, GridItem, Period, PeriodInput, Project, ProjectInput, ProjectLink, ProjectNote, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
 };
+use crate::copies;
 use crate::notes_links;
 use crate::projects;
 use crate::repo;
@@ -70,7 +71,13 @@ pub fn update_task(app: AppHandle, db: State<'_, Db>, id: String, input: TaskInp
 #[tauri::command]
 pub fn set_task_done(app: AppHandle, db: State<'_, Db>, id: String, done: bool) -> AppResult<Task> {
     mutate_task(&app, &db, Some(&id), |c| {
+        let before = repo::get_task(c, &id)?;
         let t = repo::set_task_done(c, &id, done)?;
+        if before.done != done {
+            // 프로젝트에서 복사한 할 일이면 작업 기록에 자동으로 남기거나 지운다 (F-46a/b)
+            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            copies::on_done_changed(c, &t, done, &today)?;
+        }
         Ok((id.clone(), Some(t.clone()), t))
     })
 }
@@ -89,6 +96,33 @@ pub fn delete_task(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<(
         repo::delete_task(c, &id)?;
         Ok((id.clone(), None, ()))
     })
+}
+
+/// 하위 할 일을 달력의 그 날짜로 복사한다 (F-42, F-43). 날짜가 있으므로 구글에도 올라간다 (F-45)
+#[tauri::command]
+pub fn copy_project_task(app: AppHandle, db: State<'_, Db>, project_task_id: String, date: String) -> AppResult<Task> {
+    mutate_task(&app, &db, None, |c| {
+        let t = copies::copy_project_task(c, &project_task_id, &date)?;
+        Ok((t.id.clone(), Some(t.clone()), t))
+    })
+}
+
+/// 프로젝트 이름이 바뀌거나 프로젝트가 지워지면, 복사본의 구글 일정 제목 `제목 (프로젝트 이름)` 을 다시 보낸다
+fn resend_copies(app: &AppHandle, ids: &[String]) -> AppResult<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    {
+        let db = app.state::<Db>();
+        let mut conn = db.conn();
+        let tx = conn.transaction()?;
+        for id in ids {
+            outbox::enqueue(&tx, id, outbox::Op::Upsert)?;
+        }
+        tx.commit()?;
+    }
+    app.state::<SyncHandle>().wake();
+    Ok(())
 }
 
 /// 같은 날짜(또는 언젠가 할 일의 같은 태그) 안에서 순서 바꾸기. 구글과는 상관없는 앱 안의 순서다.
@@ -164,7 +198,14 @@ pub fn create_project(app: AppHandle, db: State<'_, Db>, input: ProjectInput) ->
 
 #[tauri::command]
 pub fn update_project(app: AppHandle, db: State<'_, Db>, id: String, input: ProjectInput) -> AppResult<Project> {
-    let p = projects::update_project(&db.conn(), &id, input)?;
+    let (p, renamed) = {
+        let conn = db.conn();
+        let before = projects::get_project(&conn, &id)?;
+        let p = projects::update_project(&conn, &id, input)?;
+        let renamed = if before.name != p.name { copies::dated_copies(&conn, &id)? } else { Vec::new() };
+        (p, renamed)
+    };
+    resend_copies(&app, &renamed)?;
     notify_changed(&app);
     Ok(p)
 }
@@ -197,7 +238,14 @@ pub fn set_project_layout(app: AppHandle, db: State<'_, Db>, items: Vec<GridItem
 
 #[tauri::command]
 pub fn delete_project(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult<()> {
-    projects::delete_project(&db.conn(), &id)?;
+    // 복사본은 남고 프로젝트 연결만 끊긴다 (F-38). 구글 제목에서도 프로젝트 이름을 뗀다
+    let copies = {
+        let conn = db.conn();
+        let ids = copies::dated_copies(&conn, &id)?;
+        projects::delete_project(&conn, &id)?;
+        ids
+    };
+    resend_copies(&app, &copies)?;
     notify_changed(&app);
     Ok(())
 }

@@ -3,6 +3,7 @@ mod db;
 mod error;
 mod google;
 mod models;
+mod copies;
 mod notes_links;
 mod notifier;
 mod projects;
@@ -72,6 +73,7 @@ pub fn run() {
             commands::set_task_date,
             commands::delete_task,
             commands::reorder_tasks,
+            commands::copy_project_task,
             commands::list_day_orders,
             commands::set_day_order,
             commands::list_periods,
