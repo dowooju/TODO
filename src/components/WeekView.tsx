@@ -198,7 +198,8 @@ function DayChecklist() {
 }
 
 function ChecklistItem({ task, tag, selected }: { task: Task; tag: Tag | undefined; selected: boolean }) {
-  const { toggleDone, openDetail, openForm } = useApp();
+  const { toggleDone, openDetail, openForm, projects } = useApp();
+  const project = task.projectId ? projects.find((p) => p.id === task.projectId) : undefined;
   const { dragRef, dragProps, dragStyle, isDragging } = useTaskDraggable(task.id, task.date);
   const p = paletteOf(tag, task.done);
 
@@ -230,6 +231,16 @@ function ChecklistItem({ task, tag, selected }: { task: Task; tag: Tag | undefin
         {/* 제목이 길면 줄바꿈해서 전부 보여주고 카드 높이가 늘어난다 (F-11a) */}
         <span className={`min-w-0 flex-1 break-words ${task.done ? "text-gray-400 line-through" : ""} ${selected ? "font-semibold" : ""}`}>
           <TagLabel tag={tag} done={task.done} /> {task.title}
+          {/* 프로젝트에서 복사한 할 일: 제목 옆에 프로젝트 이름 알약 (F-44, 기간 일정 알약과 같은 모양) */}
+          {project && (
+            <span
+              title={`${project.name} 프로젝트에서 복사한 할 일`}
+              className="ml-1.5 inline-block rounded-full px-2 py-px align-[1px] text-[12px] font-semibold whitespace-nowrap text-white"
+              style={{ background: task.done ? "#b8b8b8" : periodInk(tag) }}
+            >
+              {project.name}
+            </span>
+          )}
         </span>
         {task.dueTime && <span className="mt-0.5 shrink-0 text-xs text-gray-500">{task.dueTime}</span>}
         <span className="shrink-0 text-gray-400">›</span>

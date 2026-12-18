@@ -2,6 +2,7 @@
  * 브라우저 전용 mock 백엔드. Rust 쪽 repo.rs 와 같은 규칙을 흉내 낸다.
  * 실제 앱(Tauri)에서는 쓰이지 않는다.
  */
+import { todayKey } from "../lib/dates";
 import { firstFit, GRID_COLS, MAX_SPAN, type GridItem } from "../lib/grid";
 import type { GoogleEvent, GoogleStatus, Period, PeriodInput, Project, ProjectInput, ProjectLink, ProjectNote, ProjectTask, Settings, Tag, Task, TaskInput } from "../types";
 
@@ -153,6 +154,44 @@ function getProjectTask(id: string): ProjectTask {
   return t;
 }
 
+/** 자동 기록 줄을 기억하는 할 일 (Rust tasks.auto_note_id / auto_note_line) */
+type AutoTask = Task & { autoNoteId?: string | null; autoNoteLine?: string | null };
+
+/** Rust copies::on_done_changed 와 같은 규칙 (F-46a, F-46b) */
+function autoNote(t: AutoTask, done: boolean, today: string) {
+  if (!t.projectId) return;
+  const notes = (data.projectNotes ??= []);
+  if (done) {
+    if (t.autoNoteId) return;
+    const line = `✅ ${t.title}`;
+    const ts = now();
+    const existing = notes
+      .filter((n) => n.projectId === t.projectId && n.date === today)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    let id: string;
+    if (existing) {
+      Object.assign(existing, { body: `${existing.body}\n${line}`, updatedAt: ts });
+      id = existing.id;
+    } else {
+      id = uuid();
+      notes.push({ id, projectId: t.projectId, date: today, body: line, createdAt: ts, updatedAt: ts });
+    }
+    Object.assign(t, { autoNoteId: id, autoNoteLine: line });
+    return;
+  }
+  const { autoNoteId, autoNoteLine } = t;
+  Object.assign(t, { autoNoteId: null, autoNoteLine: null });
+  const note = notes.find((n) => n.id === autoNoteId);
+  if (!note || !autoNoteLine) return;
+  const lines = note.body.split("\n");
+  const pos = lines.lastIndexOf(autoNoteLine);
+  if (pos < 0) return; // 사용자가 고친 줄은 그대로 둔다
+  lines.splice(pos, 1);
+  const rest = lines.join("\n");
+  if (rest.trim()) Object.assign(note, { body: rest, updatedAt: now() });
+  else data.projectNotes = notes.filter((n) => n !== note);
+}
+
 function taskTitle(title: string) {
   const t = title.trim();
   if (!t) throw "제목을 입력해 주세요.";
@@ -177,7 +216,21 @@ const handlers: Record<string, Handler> = {
     return task;
   },
   update_task: ({ id, input }) => Object.assign(getTask(id), normalize(input), { updatedAt: now() }),
-  set_task_done: ({ id, done }) => Object.assign(getTask(id), { done, updatedAt: now() }),
+  set_task_done: ({ id, done }) => {
+    const t = getTask(id);
+    if (t.done !== done) autoNote(t as AutoTask, done, todayKey());
+    return Object.assign(t, { done, updatedAt: now() });
+  },
+  copy_project_task: ({ projectTaskId, date }) => {
+    const source = getProjectTask(projectTaskId);
+    const project = getProject(source.projectId);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) throw "붙여넣을 날짜가 없습니다.";
+    const task = handlers.create_task({
+      input: { title: source.title, description: "", date, dueTime: null, tagId: project.tagId },
+    }) as Task;
+    task.projectId = project.id;
+    return task;
+  },
   set_task_date: ({ id, date }) => {
     const t = getTask(id);
     return Object.assign(t, { date: date || null, dueTime: date ? t.dueTime : null, updatedAt: now() });
@@ -258,6 +311,8 @@ const handlers: Record<string, Handler> = {
   delete_project: ({ id }) => {
     getProject(id);
     data.projects = (data.projects ?? []).filter((p) => p.id !== id);
+    // 달력에 복사해 둔 할 일은 남기고 프로젝트 표시만 없앤다 (F-38)
+    data.tasks.forEach((t) => t.projectId === id && (t.projectId = null));
     data.projectTasks = (data.projectTasks ?? []).filter((t) => t.projectId !== id);
     data.projectNotes = (data.projectNotes ?? []).filter((n) => n.projectId !== id);
     data.projectLinks = (data.projectLinks ?? []).filter((l) => l.projectId !== id);

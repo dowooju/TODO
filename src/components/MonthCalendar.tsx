@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { WEEKDAY_NAMES, monthCells, monthLabel, toKey, todayKey, weekdayColor } from "../lib/dates";
+import { setHoveredDate } from "../lib/pasteTarget";
 import { paletteOf } from "../lib/tagColors";
 import { dayItems, filterByTag, googleEventsOn, tasksByDate, useApp, type DayItem } from "../store";
 import type { Period, Tag } from "../types";
@@ -277,6 +278,8 @@ function DayCell({
       aria-label={`${dateKey} 할 일 ${taskCount}개${eventCount ? `, 구글 일정 ${eventCount}개` : ""}`}
       onClick={onOpen}
       onPointerDown={onPointerDown}
+      onPointerEnter={() => setHoveredDate(dateKey)}
+      onPointerLeave={() => setHoveredDate(null)}
       className={`flex min-h-16 min-w-0 flex-col items-stretch overflow-hidden border-b border-r border-[#ece3e6] p-1 text-left text-sm transition-colors ${
         highlighted ? "bg-brand-100/60" : isToday ? "bg-brand-50" : outside ? "bg-[#fcfafb] text-gray-300" : "bg-white"
       } hover:bg-brand-50 ${isOver ? "relative z-10 ring-2 ring-brand-500 ring-inset" : ""}`}
@@ -309,7 +312,8 @@ function DayCell({
           const tag = t.tagId ? tagMap.get(t.tagId) : undefined;
           return (
             <CellLine key={x.id} title={t.title}>
-              <MiniCheck done={t.done} />
+              {/* 프로젝트에서 복사한 할 일은 네모를 태그 색으로 (F-44) */}
+              <MiniCheck done={t.done} color={t.projectId ? paletteOf(tag, t.done).text : undefined} />
               {tag && (
                 <span className="font-bold" style={{ color: paletteOf(tag, t.done).text }}>
                   [{tag.name}]
@@ -340,14 +344,15 @@ function CellLine({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** 칸 안의 작은 체크박스 (보기 전용. 체크는 주간 화면에서) */
-function MiniCheck({ done }: { done: boolean }) {
+function MiniCheck({ done, color }: { done: boolean; color?: string }) {
   return (
     <span
       aria-hidden
       className="flex h-[11px] w-[11px] shrink-0 items-center justify-center rounded-[2px] border border-gray-400 bg-white"
+      style={color ? { borderColor: color, background: color } : undefined}
     >
       {done && (
-        <svg viewBox="0 0 12 12" className="h-[9px] w-[9px] text-gray-400">
+        <svg viewBox="0 0 12 12" className={`h-[9px] w-[9px] ${color ? "text-white" : "text-gray-400"}`}>
           <path d="M2.5 6.5l2.2 2.2L9.5 3.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       )}
