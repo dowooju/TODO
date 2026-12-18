@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { mockBackend } from "./api/mock";
 import { useApp } from "./store";
+import { cardFontSize } from "./components/WorkRoom";
 import { todayKey } from "./lib/dates";
 import type { Project } from "./types";
 
@@ -412,5 +413,15 @@ describe("업무 방", () => {
     // 1x1 카드에는 링크가 없다
     expect(screen.queryByRole("button", { name: "repo 열기" })).not.toBeInTheDocument();
     open.mockRestore();
+  });
+
+  it("카드 글자는 클수록 조금 커지지만, 창이 넓어도 과하게 커지지 않는다", () => {
+    const at = (w: number, h: number, cell: number) => cardFontSize({ x: 0, y: 0, w, h }, cell);
+    expect(at(1, 1, 140)).toBe(14);
+    expect(at(3, 3, 140)).toBe(17.4);
+    // 칸이 아주 커도 1x1 은 15px, 3x3 은 18.6px 까지
+    expect(at(1, 1, 400)).toBe(15);
+    expect(at(3, 3, 400)).toBe(18.6);
+    expect(at(1, 1, 100)).toBe(13);
   });
 });
