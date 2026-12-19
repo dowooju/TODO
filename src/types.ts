@@ -63,6 +63,8 @@ export interface Period {
   /** 이 날짜까지 포함 */
   endDate: string;
   tagId: string | null;
+  /** 프로젝트 마감 주간이면 그 프로젝트 (F-53). 달력에서 고치거나 지울 수 없다 */
+  projectId?: string | null;
   createdAt: string;
   updatedAt: string;
 }

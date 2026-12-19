@@ -103,6 +103,8 @@ interface AppState {
   setTagFilter: (tagId: string | null) => void;
   openForm: (form: FormState) => void;
   openPeriodForm: (form: PeriodFormState) => void;
+  /** 기간 일정을 누를 때: 마감 주간이면 그 프로젝트로, 아니면 수정 창 (F-54) */
+  openPeriod: (id: string) => void;
   openProjectForm: (form: ProjectFormState) => void;
 
   createTask: (input: TaskInput) => Promise<void>;
@@ -273,6 +275,11 @@ export const useApp = create<AppState>((set, get) => {
     setTagFilter: (tagId) => set({ tagFilter: tagId }),
     openForm: (form) => set({ form }),
     openPeriodForm: (periodForm) => set({ periodForm }),
+    openPeriod: (id) => {
+      const period = get().periods.find((p) => p.id === id);
+      if (period?.projectId) get().openProject(period.projectId);
+      else set({ periodForm: { mode: "edit", periodId: id } });
+    },
     openProjectForm: (projectForm) => set({ projectForm }),
 
     createTask: (input) => mutate(() => api.createTask(input)),

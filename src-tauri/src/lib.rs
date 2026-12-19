@@ -1,5 +1,6 @@
 mod commands;
 mod db;
+mod deadlines;
 mod error;
 mod google;
 mod models;
