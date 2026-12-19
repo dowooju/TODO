@@ -93,6 +93,41 @@ function getPeriod(id: string): Period {
   return p;
 }
 
+/** 마감 주간은 프로젝트에서만 바꾼다 (F-54) */
+function ensureNotDeadlineWeek(p: Period) {
+  if (p.projectId) throw "마감 주간은 프로젝트의 마감일에서 바꿔 주세요.";
+}
+
+const localKey = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+/** 프로젝트의 마감 주간을 지금 상태에 맞춘다 (Rust deadlines::sync_deadline_week 와 같은 규칙, F-53~F-55) */
+function syncDeadlineWeek(projectId: string) {
+  const project = getProject(projectId);
+  const periods = (data.periods ??= []);
+  const today = localKey(new Date());
+  if (project.status === "done") {
+    data.periods = periods.filter((p) => p.projectId !== projectId || p.endDate < today);
+    return;
+  }
+  if (!project.deadline) {
+    data.periods = periods.filter((p) => p.projectId !== projectId);
+    return;
+  }
+  const [y, m, d] = project.deadline.split("-").map(Number);
+  const fields = {
+    title: `${project.name} 마감 주간`,
+    startDate: localKey(new Date(y, m - 1, d - 6)),
+    endDate: project.deadline,
+    tagId: project.tagId,
+    updatedAt: now(),
+  };
+  const [keep, ...extra] = periods.filter((p) => p.projectId === projectId);
+  if (keep) Object.assign(keep, fields);
+  else periods.push({ id: uuid(), ...fields, projectId, createdAt: fields.updatedAt });
+  data.periods = data.periods.filter((p) => !extra.includes(p));
+}
+
 function normalizeProject(input: ProjectInput) {
   const name = input.name.trim();
   if (!name) throw "프로젝트 이름을 입력해 주세요.";
@@ -257,8 +292,14 @@ const handlers: Record<string, Handler> = {
     (data.periods ??= []).push(period);
     return period;
   },
-  update_period: ({ id, input }) => Object.assign(getPeriod(id), normalizePeriod(input), { updatedAt: now() }),
+  update_period: ({ id, input }) => {
+    const p = getPeriod(id);
+    ensureNotDeadlineWeek(p);
+    return Object.assign(p, normalizePeriod(input), { updatedAt: now() });
+  },
   delete_period: ({ id }) => {
+    const p = (data.periods ?? []).find((x) => x.id === id);
+    if (p) ensureNotDeadlineWeek(p);
     data.periods = (data.periods ?? []).filter((p) => p.id !== id);
   },
   list_projects: () => {
@@ -284,9 +325,14 @@ const handlers: Record<string, Handler> = {
       gridH: 1,
     };
     list.push(project);
+    syncDeadlineWeek(project.id);
     return project;
   },
-  update_project: ({ id, input }) => Object.assign(getProject(id), normalizeProject(input), { updatedAt: now() }),
+  update_project: ({ id, input }) => {
+    const p = Object.assign(getProject(id), normalizeProject(input), { updatedAt: now() });
+    syncDeadlineWeek(id);
+    return p;
+  },
   set_project_memo: ({ id, memo }) => Object.assign(getProject(id), { memo, updatedAt: now() }),
   set_project_status: ({ id, status }) => {
     const p = getProject(id);
@@ -299,6 +345,7 @@ const handlers: Record<string, Handler> = {
       const { x, y } = firstFit(dashboardRects(p.id), p.gridW, p.gridH);
       Object.assign(p, { gridX: x, gridY: y });
     }
+    syncDeadlineWeek(id);
     return p;
   },
   set_project_layout: ({ items }) => {
@@ -316,6 +363,7 @@ const handlers: Record<string, Handler> = {
     data.projectTasks = (data.projectTasks ?? []).filter((t) => t.projectId !== id);
     data.projectNotes = (data.projectNotes ?? []).filter((n) => n.projectId !== id);
     data.projectLinks = (data.projectLinks ?? []).filter((l) => l.projectId !== id);
+    data.periods = (data.periods ?? []).filter((p) => p.projectId !== id);
   },
   list_project_notes: () =>
     [...(data.projectNotes ?? [])].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),

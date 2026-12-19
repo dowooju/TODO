@@ -259,7 +259,7 @@ function ChecklistItem({ task, tag, selected }: { task: Task; tag: Tag | undefin
  * 칸이 모자라면 끝을 흐리게 자른다. 누르면 수정.
  */
 function PeriodStrip({ periods, tagMap }: { periods: Period[]; tagMap: Map<string, Tag> }) {
-  const { openPeriodForm } = useApp();
+  const { openPeriod } = useApp();
   if (periods.length === 0) return null;
   return (
     <div
@@ -274,7 +274,7 @@ function PeriodStrip({ periods, tagMap }: { periods: Period[]; tagMap: Map<strin
             key={p.id}
             type="button"
             aria-label={`기간 일정 ${p.title} ${periodRange(p)}`}
-            onClick={() => openPeriodForm({ mode: "edit", periodId: p.id })}
+            onClick={() => openPeriod(p.id)}
             className="shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-semibold text-white hover:opacity-80"
             style={{ background: ink }}
           >

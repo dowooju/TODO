@@ -80,6 +80,8 @@ pub struct Period {
     /// 이 날짜까지 포함
     pub end_date: String,
     pub tag_id: Option<String>,
+    /// 프로젝트 마감 주간이면 그 프로젝트 (F-53). 달력에서 고치거나 지울 수 없다
+    pub project_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }

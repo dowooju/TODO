@@ -11,6 +11,7 @@ use crate::models::{
     DayOrder, GoogleEvent, GridItem, Period, PeriodInput, Project, ProjectInput, ProjectLink, ProjectNote, ProjectTask, Settings, Tag, TagInput, Task, TaskInput,
 };
 use crate::copies;
+use crate::deadlines;
 use crate::notes_links;
 use crate::projects;
 use crate::repo;
@@ -75,7 +76,7 @@ pub fn set_task_done(app: AppHandle, db: State<'_, Db>, id: String, done: bool) 
         let t = repo::set_task_done(c, &id, done)?;
         if before.done != done {
             // 프로젝트에서 복사한 할 일이면 작업 기록에 자동으로 남기거나 지운다 (F-46a/b)
-            let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+            let today = today();
             copies::on_done_changed(c, &t, done, &today)?;
         }
         Ok((id.clone(), Some(t.clone()), t))
@@ -182,6 +183,11 @@ pub fn delete_period(app: AppHandle, db: State<'_, Db>, id: String) -> AppResult
     Ok(())
 }
 
+/// 오늘 날짜 (YYYY-MM-DD, 이 PC의 시간대)
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
 // ───────────────────────── 업무 방 ─────────────────────────
 
 #[tauri::command]
@@ -191,7 +197,12 @@ pub fn list_projects(db: State<'_, Db>) -> AppResult<Vec<Project>> {
 
 #[tauri::command]
 pub fn create_project(app: AppHandle, db: State<'_, Db>, input: ProjectInput) -> AppResult<Project> {
-    let p = projects::create_project(&db.conn(), input)?;
+    let p = {
+        let conn = db.conn();
+        let p = projects::create_project(&conn, input)?;
+        deadlines::sync_deadline_week(&conn, &p.id, &today())?;
+        p
+    };
     notify_changed(&app);
     Ok(p)
 }
@@ -202,6 +213,7 @@ pub fn update_project(app: AppHandle, db: State<'_, Db>, id: String, input: Proj
         let conn = db.conn();
         let before = projects::get_project(&conn, &id)?;
         let p = projects::update_project(&conn, &id, input)?;
+        deadlines::sync_deadline_week(&conn, &id, &today())?;
         let renamed = if before.name != p.name { copies::dated_copies(&conn, &id)? } else { Vec::new() };
         (p, renamed)
     };
@@ -219,7 +231,12 @@ pub fn set_project_memo(app: AppHandle, db: State<'_, Db>, id: String, memo: Str
 
 #[tauri::command]
 pub fn set_project_status(app: AppHandle, db: State<'_, Db>, id: String, status: String) -> AppResult<Project> {
-    let p = projects::set_project_status(&db.conn(), &id, &status)?;
+    let p = {
+        let conn = db.conn();
+        let p = projects::set_project_status(&conn, &id, &status)?;
+        deadlines::sync_deadline_week(&conn, &id, &today())?;
+        p
+    };
     notify_changed(&app);
     Ok(p)
 }

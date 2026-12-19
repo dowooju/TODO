@@ -199,6 +199,17 @@ ALTER TABLE tasks ADD COLUMN auto_note_line TEXT;
 CREATE INDEX idx_tasks_project ON tasks(project_id);
 "#;
 
+/// v13: 프로젝트 마감 주간 (F-53~F-55). 프로젝트에 묶인 기간 일정은 프로젝트를 지우면 같이 지운다 (F-38)
+const V13_DEADLINE_WEEKS: &str = r#"
+ALTER TABLE periods ADD COLUMN project_id TEXT REFERENCES projects(id) ON DELETE CASCADE;
+CREATE INDEX idx_periods_project ON periods(project_id);
+-- 이미 마감일이 있는 진행 중·보류 프로젝트의 마감 주간을 만든다
+INSERT INTO periods (id, title, start_date, end_date, tag_id, project_id, created_at, updated_at)
+SELECT lower(hex(randomblob(16))), name || ' 마감 주간', date(deadline, '-6 days'), deadline, tag_id, id,
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM projects WHERE status != 'done' AND deadline IS NOT NULL;
+"#;
+
 const MIGRATIONS: &[&str] = &[
     V1_CORE,
     V2_NOTIFICATIONS,
@@ -212,6 +223,7 @@ const MIGRATIONS: &[&str] = &[
     V10_PROJECT_GRID,
     V11_NOTES_LINKS,
     V12_PROJECT_COPIES,
+    V13_DEADLINE_WEEKS,
 ];
 
 /// 백그라운드 작업(알림, 동기화)과 명령 처리기가 함께 쓰는 DB 핸들
@@ -299,5 +311,28 @@ mod tests {
         assert_eq!(got[0], (0, 0, 1, 1));
         assert_eq!(got[5], (5, 0, 1, 1));
         assert_eq!(got[6], (0, 1, 1, 1));
+    }
+
+    #[test]
+    fn deadline_migration_adds_weeks_for_open_projects() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for (i, sql) in MIGRATIONS.iter().enumerate().take(12) {
+            conn.execute_batch(sql).unwrap();
+            conn.pragma_update(None, "user_version", (i + 1) as i64).unwrap();
+        }
+        for (id, status, deadline) in [("a", "active", Some("2026-12-31")), ("b", "done", Some("2026-12-31")), ("c", "paused", None)] {
+            conn.execute(
+                "INSERT INTO projects (id, name, status, deadline, sort_order, created_at, updated_at) VALUES (?1, ?1, ?2, ?3, 1, 't', 't')",
+                rusqlite::params![id, status, deadline],
+            )
+            .unwrap();
+        }
+        migrate(&mut conn).unwrap();
+        let got: (String, String, String, String) = conn
+            .query_row("SELECT title, start_date, end_date, project_id FROM periods", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap();
+        assert_eq!(got, ("a 마감 주간".into(), "2026-12-25".into(), "2026-12-31".into(), "a".into()));
     }
 }

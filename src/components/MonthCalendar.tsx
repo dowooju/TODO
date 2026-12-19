@@ -18,7 +18,8 @@ import { PREVIEW_ID, PeriodLines, contentOffset, layoutWeek } from "./PeriodLine
 
 /** ① 초기 화면 — 월간 달력 (F-1 ~ F-3) + 기간 일정 선 */
 export function MonthCalendar() {
-  const { month, tasks, tags, tagFilter, googleEvents, periods, dayOrders, openMonth, openDay, openPeriodForm } = useApp();
+  const { month, tasks, tags, tagFilter, googleEvents, periods, dayOrders, openMonth, openDay, openPeriodForm, openPeriod } =
+    useApp();
   const byDate = useMemo(() => tasksByDate(filterByTag(tasks, tagFilter)), [tasks, tagFilter]);
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const today = todayKey();
@@ -130,7 +131,7 @@ export function MonthCalendar() {
                 segments={segments}
                 tagMap={tagMap}
                 weekIndex={w}
-                onOpen={(id) => openPeriodForm({ mode: "edit", periodId: id })}
+                onOpen={openPeriod}
               />
             </div>
           );

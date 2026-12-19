@@ -150,7 +150,7 @@ function PeriodSegment({ seg, tag, onOpen }: { seg: Segment; tag: Tag | undefine
         <div className="absolute flex justify-end" style={{ ...labelStyle, top, height: LABEL_H }}>
           <button
             type="button"
-            title={`${title} (${range}) — 눌러서 수정`}
+            title={`${title} (${range}) — ${seg.period.projectId ? "눌러서 프로젝트 보기" : "눌러서 수정"}`}
             aria-label={`기간 일정 ${title} ${range}`}
             disabled={seg.preview}
             onPointerDown={(e) => e.stopPropagation()}
