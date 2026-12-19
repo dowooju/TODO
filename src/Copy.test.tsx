@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
@@ -49,7 +49,7 @@ beforeEach(() => {
     projectForm: null,
     selectedDate: "2026-12-23",
     googleSkipped: true,
-    clipboard: null,
+    panelProjectId: null,
     notice: null,
   });
 });
@@ -57,67 +57,76 @@ beforeEach(() => {
 const tasks = () => mockBackend.call<Task[]>("list_tasks");
 const notes = () => mockBackend.call<ProjectNote[]>("list_project_notes");
 
-async function copyFirstSubtask() {
+const paused: Project = { ...project, id: "p2", name: "운영체제 공부", tagId: "tag-study", status: "paused", gridX: 1 };
+const done: Project = { ...project, id: "p3", name: "끝난 프로젝트", status: "done", gridX: 2 };
+
+function renderCalendar() {
+  mockBackend.reset({
+    projects: [project, paused, done],
+    projectTasks: [sub("s1", "뭐 구상하기", 1), { ...sub("s2", "OSD 붙이기", 2), done: true }, sub("s3", "CRUSH map 확인", 3)],
+  });
+  useApp.setState({ tab: "calendar", view: "week", selectedDate: "2026-12-23" });
   const user = userEvent.setup();
   render(<App />);
-  const list = await screen.findByRole("list", { name: "하위 할 일 목록" });
-  await user.click(within(list).getByRole("button", { name: "뭐 구상하기" }));
-  await user.keyboard("{Control>}c{/Control}");
-  expect(await screen.findByText(/복사했어요|붙여넣었어요/)).toHaveTextContent('"뭐 구상하기" 복사했어요');
   return user;
 }
 
-describe("프로젝트 할 일을 달력으로 복사 (F-42~F-45)", () => {
-  it("Ctrl+C 로 복사하고, 주간 화면에서 Ctrl+V 하면 보고 있는 날짜에 프로젝트 알약과 함께 생긴다", async () => {
-    const user = await copyFirstSubtask();
-    useApp.setState({ tab: "calendar", view: "week", selectedDate: "2026-12-23" });
-    await user.keyboard("{Control>}v{/Control}");
+describe("내 달력의 업무 방 할 일 패널 (F-42, F-42a)", () => {
+  it("진행 중·보류 프로젝트를 남은 할 일 수와 함께 보여주고, 누르면 끝나지 않은 할 일만 펼친다", async () => {
+    const user = renderCalendar();
+    const panel = await screen.findByRole("complementary", { name: "업무 방 할 일" });
+    await within(panel).findByRole("button", { name: /Ceph 프로젝트/ });
+    expect(within(panel).getAllByRole("button").map((b) => b.textContent)).toEqual(["▸Ceph 프로젝트2", "▸운영체제 공부보류0"]);
 
-    await waitFor(async () => expect(await tasks()).toHaveLength(1));
-    const [copy] = await tasks();
-    expect(copy).toMatchObject({ title: "뭐 구상하기", date: "2026-12-23", tagId: "tag-job", projectId: "p1" });
+    await user.click(within(panel).getByRole("button", { name: /Ceph 프로젝트/ }));
+    const list = within(panel).getByRole("list", { name: "Ceph 프로젝트 남은 할 일" });
+    expect(within(list).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["뭐 구상하기", "CRUSH map 확인"]);
+
+    // 다른 프로젝트를 누르면 그것만 펼친다. 다시 누르면 접힌다
+    await user.click(within(panel).getByRole("button", { name: /운영체제 공부/ }));
+    expect(within(panel).queryByRole("list", { name: "Ceph 프로젝트 남은 할 일" })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /운영체제 공부/ }));
+    expect(within(panel).queryByRole("list", { name: /남은 할 일$/ })).not.toBeInTheDocument();
+  });
+
+  it("태그로 걸러 보는 중이면 그 태그의 프로젝트만 보인다", async () => {
+    useApp.setState({ tagFilter: "tag-study" });
+    renderCalendar();
+    const panel = await screen.findByRole("complementary", { name: "업무 방 할 일" });
+    await within(panel).findByRole("button", { name: /운영체제 공부/ });
+    expect(within(panel).queryByRole("button", { name: /Ceph/ })).not.toBeInTheDocument();
+  });
+
+  it("업무 방에는 Ctrl+C 복사나 달력에 복사 버튼이 없다", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const list = await screen.findByRole("list", { name: "하위 할 일 목록" });
+    await user.click(within(list).getByRole("button", { name: "뭐 구상하기" }));
+    await user.keyboard("{Control>}c{/Control}");
+    expect(screen.queryByRole("button", { name: /달력에 복사/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/복사했어요/)).not.toBeInTheDocument();
+  });
+
+  it("놓은 날짜로 복사하면 프로젝트 알약과 함께 생기고, 원본은 그대로 남는다", async () => {
+    const user = renderCalendar();
+    await screen.findByRole("complementary", { name: "업무 방 할 일" });
+    await useApp.getState().copyProjectTaskTo("s1", "2026-12-23");
+
+    expect((await tasks())[0]).toMatchObject({ title: "뭐 구상하기", date: "2026-12-23", tagId: "tag-job", projectId: "p1" });
+    expect(await screen.findByText('12월 23일에 "뭐 구상하기" 추가했어요')).toBeInTheDocument();
     const item = await screen.findByRole("button", { name: "뭐 구상하기 상세 보기" });
     expect(within(item).getByText("Ceph 프로젝트")).toBeInTheDocument();
-    // 원본은 프로젝트에 그대로
-    expect(await mockBackend.call<ProjectTask[]>("list_project_tasks")).toHaveLength(2);
+
+    // 달력에서 체크해도 업무 방의 원본은 체크되지 않는다 (F-43)
+    await user.click(within(item).getByRole("checkbox", { name: "뭐 구상하기 완료" }));
+    await waitFor(async () => expect((await tasks())[0].done).toBe(true));
+    const subs = await mockBackend.call<ProjectTask[]>("list_project_tasks");
+    expect(subs.find((t) => t.id === "s1")?.done).toBe(false);
 
     // 상세의 프로젝트 이름을 누르면 업무 방의 그 프로젝트로
     await user.click(item);
     await user.click(screen.getByRole("button", { name: "Ceph 프로젝트 ›" }));
     expect(useApp.getState()).toMatchObject({ tab: "work", openProjectId: "p1" });
-  });
-
-  it("월간 화면에서는 마우스가 올라간 날짜 칸에, 없으면 오늘에 붙여넣는다. 같은 항목을 여러 번 붙일 수 있다", async () => {
-    const user = await copyFirstSubtask();
-    useApp.setState({ tab: "calendar", view: "month" });
-    fireEvent.pointerEnter(await screen.findByRole("button", { name: /^2026-12-10 할 일/ }));
-    await user.keyboard("{Control>}v{/Control}");
-    await waitFor(async () => expect((await tasks()).map((t) => t.date)).toEqual(["2026-12-10"]));
-
-    fireEvent.pointerLeave(screen.getByRole("button", { name: /^2026-12-10 할 일/ }));
-    await user.keyboard("{Control>}v{/Control}");
-    await waitFor(async () => expect((await tasks()).map((t) => t.date)).toEqual(["2026-12-10", todayKey()]));
-  });
-
-  it("입력칸에서 누른 Ctrl+V 나, 복사해 둔 게 없을 때는 아무것도 붙이지 않는다", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await screen.findByRole("list", { name: "하위 할 일 목록" });
-    useApp.setState({ tab: "calendar", view: "week" });
-    await user.keyboard("{Control>}v{/Control}");
-    expect(await tasks()).toHaveLength(0);
-  });
-
-  it("하위 할 일의 달력 버튼으로 날짜를 골라 복사한다", async () => {
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await screen.findByRole("button", { name: "OSD 붙이기 달력에 복사" }));
-    const input = screen.getByLabelText("OSD 붙이기 복사할 날짜");
-    fireEvent.change(input, { target: { value: "2026-12-24" } });
-    await user.click(screen.getByRole("button", { name: "복사" }));
-    await waitFor(async () => expect(await tasks()).toHaveLength(1));
-    expect((await tasks())[0]).toMatchObject({ title: "OSD 붙이기", date: "2026-12-24", projectId: "p1" });
-    expect(await screen.findByText(/복사했어요|붙여넣었어요/)).toHaveTextContent('12월 24일에 "OSD 붙이기" 붙여넣었어요');
   });
 
   it("프로젝트를 지워도 복사본은 남고 프로젝트 표시만 없어진다 (F-38)", async () => {

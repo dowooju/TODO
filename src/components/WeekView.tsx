@@ -5,7 +5,7 @@ import { paletteOf } from "../lib/tagColors";
 import { dayItems, filterByTag, googleEventsOn, periodsOn, useApp } from "../store";
 import type { Period, Tag, Task } from "../types";
 import { Checkbox, TagLabel, addButton } from "./common";
-import { SortableList, useDateDroppable, useTaskDraggable, useWeekShiftDroppable } from "./dnd";
+import { SortableList, useDateDroppable, useDayListDroppable, useTaskDraggable, useWeekShiftDroppable } from "./dnd";
 import { periodInk, periodRange } from "./PeriodLines";
 import { GoogleEventItem } from "./GoogleEvents";
 
@@ -159,6 +159,8 @@ function DayChecklist() {
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   // 할 일과 구글 일정을 한 목록으로, 사용자가 정한 순서대로
   const list = useMemo(() => dayItems(items, events, dayOrders[selectedDate]), [items, events, dayOrders, selectedDate]);
+  // 빈 곳에 놓아도 이 날짜로 (언젠가 할 일 옮기기, 업무 방 할 일 복사)
+  const { dropRef, isOver } = useDayListDroppable(selectedDate);
 
   return (
     <div className="mt-5 flex min-h-0 flex-1 flex-col">
@@ -166,7 +168,10 @@ function DayChecklist() {
         <h2 className="shrink-0 font-bold">{dayLabel(selectedDate)} 체크리스트</h2>
         <PeriodStrip periods={dayPeriods} tagMap={tagMap} />
       </div>
-      <ul className="-mr-1 flex-1 space-y-2.5 overflow-y-auto pr-1 pb-1">
+      <ul
+        ref={dropRef}
+        className={`-mr-1 flex-1 space-y-2.5 overflow-y-auto rounded-lg pr-1 pb-1 transition-colors ${isOver ? "bg-brand-50" : ""}`}
+      >
         {/* 할 일과 구글 캘린더 일정을 끌어서 다른 항목 위에 놓으면 순서가 바뀐다 */}
         <SortableList ids={list.map((x) => x.id)}>
           {list.map((x) =>

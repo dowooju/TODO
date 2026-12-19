@@ -5,14 +5,13 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MonthCalendar } from "./components/MonthCalendar";
 import { PeriodFormModal } from "./components/PeriodFormModal";
 import { ProjectFormModal } from "./components/ProjectFormModal";
+import { ProjectTasksPanel } from "./components/ProjectTasksPanel";
 import { SomedayPanel } from "./components/SomedayPanel";
 import { TaskDetail } from "./components/TaskDetail";
 import { TaskFormModal } from "./components/TaskFormModal";
 import { TopBar } from "./components/TopBar";
 import { WeekView } from "./components/WeekView";
 import { WorkRoom } from "./components/WorkRoom";
-import { todayKey } from "./lib/dates";
-import { hoveredDate } from "./lib/pasteTarget";
 import { useApp } from "./store";
 
 export default function App() {
@@ -41,8 +40,6 @@ export default function App() {
     return () => clearTimeout(t);
   }, [notice, showNotice]);
 
-  usePasteToCalendar();
-
   // 구글 로그인은 필수 (F-23). 클라이언트 ID 없이 빌드한 개발용 앱에서만 건너뛸 수 있다.
   const needsLogin = google !== null && !google.loggedIn && !(googleSkipped && !google.configured);
 
@@ -69,26 +66,6 @@ export default function App() {
   );
 }
 
-/**
- * 내 달력에서 Ctrl+V: 업무 방에서 복사해 둔 하위 할 일을 붙여넣는다 (F-42).
- * 날짜는 주간 화면이면 보고 있는 날짜, 월간 화면이면 마우스가 올라간 날짜 칸, 둘 다 아니면 오늘.
- */
-function usePasteToCalendar() {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v" || e.repeat) return;
-      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable='true']")) return;
-      const s = useApp.getState();
-      if (s.tab !== "calendar" || !s.clipboard || s.form || s.periodForm || s.projectForm) return;
-      e.preventDefault();
-      const date = s.view === "week" ? s.selectedDate : (hoveredDate() ?? todayKey());
-      s.pasteProjectTask(date);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-}
-
 function MainScreen() {
   const { tab, view, detailId } = useApp();
   return (
@@ -103,8 +80,23 @@ function MainScreen() {
       <DndProvider>
         <main className="flex min-h-0 flex-1 gap-6 p-6">
           <div className="relative min-w-0 flex-1">{view === "month" ? <MonthCalendar /> : <WeekView />}</div>
-          {/* 상세가 열려 있으면 언젠가 패널 자리를 대신한다 (F-4) */}
-          <div className="w-[300px] shrink-0">{detailId ? <TaskDetail taskId={detailId} /> : <SomedayPanel />}</div>
+          {/* 위 7: 언젠가 할 일, 아래 3: 업무 방 할 일. 상세가 열려 있으면 두 패널 자리를 대신한다 (F-4) */}
+          <div className="flex w-[300px] shrink-0 flex-col gap-3">
+            {detailId ? (
+              <div className="min-h-0 flex-1">
+                <TaskDetail taskId={detailId} />
+              </div>
+            ) : (
+              <>
+                <div className="min-h-0 flex-[7]">
+                  <SomedayPanel />
+                </div>
+                <div className="min-h-0 flex-[3]">
+                  <ProjectTasksPanel />
+                </div>
+              </>
+            )}
+          </div>
         </main>
       </DndProvider>
       )}
