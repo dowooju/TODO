@@ -30,7 +30,7 @@ export function ProjectTasksPanel() {
                 onToggle={() => togglePanelProject(p.id)}
               />
               {open && (
-                <ul aria-label={`${p.name} 남은 할 일`} className="mt-1.5 space-y-1.5 pl-3">
+                <ul aria-label={`${p.name} 남은 할 일`} className="mt-1.5 space-y-1.5">
                   {remaining.map((t) => (
                     <PanelTask key={t.id} task={t} tag={p.tagId ? tagMap.get(p.tagId) : undefined} />
                   ))}
