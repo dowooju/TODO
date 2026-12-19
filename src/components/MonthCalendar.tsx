@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { WEEKDAY_NAMES, monthCells, monthLabel, toKey, todayKey, weekdayColor } from "../lib/dates";
-import { setHoveredDate } from "../lib/pasteTarget";
 import { paletteOf } from "../lib/tagColors";
 import { dayItems, filterByTag, googleEventsOn, tasksByDate, useApp, type DayItem } from "../store";
 import type { Period, Tag } from "../types";
@@ -278,8 +277,6 @@ function DayCell({
       aria-label={`${dateKey} 할 일 ${taskCount}개${eventCount ? `, 구글 일정 ${eventCount}개` : ""}`}
       onClick={onOpen}
       onPointerDown={onPointerDown}
-      onPointerEnter={() => setHoveredDate(dateKey)}
-      onPointerLeave={() => setHoveredDate(null)}
       className={`flex min-h-16 min-w-0 flex-col items-stretch overflow-hidden border-b border-r border-[#ece3e6] p-1 text-left text-sm transition-colors ${
         highlighted ? "bg-brand-100/60" : isToday ? "bg-brand-50" : outside ? "bg-[#fcfafb] text-gray-300" : "bg-white"
       } hover:bg-brand-50 ${isOver ? "relative z-10 ring-2 ring-brand-500 ring-inset" : ""}`}

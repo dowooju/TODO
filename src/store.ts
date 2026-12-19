@@ -57,8 +57,8 @@ interface AppState {
   error: string | null;
   /** 잠깐 보여주는 안내 (복사했어요 등) */
   notice: string | null;
-  /** Ctrl+C 로 복사해 둔 하위 할 일. 내 달력에서 Ctrl+V 로 붙여넣는다 (F-42) */
-  clipboard: string | null;
+  /** 내 달력의 "업무 방 할 일" 패널에서 펼쳐 둔 프로젝트 (F-42a) */
+  panelProjectId: string | null;
 
   // ── 화면 상태 ──
   /** 상단 탭: 내 달력 / 업무 방 (F-32) */
@@ -132,10 +132,10 @@ interface AppState {
   deleteProjectTask: (id: string) => Promise<void>;
   /** 한 프로젝트 안의 새 순서 */
   reorderProjectTasks: (ids: string[]) => Promise<void>;
-  /** 하위 할 일을 복사해 둔다 (Ctrl+C) */
-  copyProjectTask: (id: string) => void;
-  /** 하위 할 일을 그 날짜의 할 일로 복사한다. id 를 안 주면 복사해 둔 것 (Ctrl+V) */
-  pasteProjectTask: (date: string, id?: string) => Promise<void>;
+  /** "업무 방 할 일" 패널에서 프로젝트를 펼치거나 접는다 */
+  togglePanelProject: (id: string) => void;
+  /** 하위 할 일을 그 날짜의 할 일로 복사한다 (F-42, 달력으로 끌어다 놓기) */
+  copyProjectTaskTo: (id: string, date: string) => Promise<void>;
   createProjectNote: (projectId: string, date: string, body: string) => Promise<void>;
   updateProjectNote: (id: string, date: string, body: string) => Promise<void>;
   deleteProjectNote: (id: string) => Promise<void>;
@@ -177,7 +177,7 @@ export const useApp = create<AppState>((set, get) => {
     loaded: false,
     error: null,
     notice: null,
-    clipboard: null,
+    panelProjectId: null,
 
     tab: "calendar",
     openProjectId: null,
@@ -353,18 +353,13 @@ export const useApp = create<AppState>((set, get) => {
       set((s) => ({ projectTasks: s.projectTasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t)) }));
       return mutate(() => api.setProjectTaskDone(id, !task.done));
     },
-    copyProjectTask: (id) => {
+    togglePanelProject: (id) => set((s) => ({ panelProjectId: s.panelProjectId === id ? null : id })),
+    copyProjectTaskTo: async (id, date) => {
       const task = get().projectTasks.find((t) => t.id === id);
       if (!task) return;
-      set({ clipboard: id, notice: `"${task.title}" 복사했어요. 내 달력에서 날짜를 고르고 Ctrl+V` });
-    },
-    pasteProjectTask: async (date, id) => {
-      const source = id ?? get().clipboard;
-      const task = get().projectTasks.find((t) => t.id === source);
-      if (!source || !task) return;
-      await mutate(() => api.copyProjectTask(source, date));
+      await mutate(() => api.copyProjectTask(id, date));
       const [, m, d] = date.split("-").map(Number);
-      set({ notice: `${m}월 ${d}일에 "${task.title}" 붙여넣었어요` });
+      set({ notice: `${m}월 ${d}일에 "${task.title}" 추가했어요` });
     },
     deleteProjectTask: (id) => mutate(() => api.deleteProjectTask(id)),
     reorderProjectTasks: (ids) => {
@@ -529,4 +524,15 @@ export function nextTaskOf(tasks: ProjectTask[]): ProjectTask | undefined {
 /** 진행률: 완료한 수 / 전체 수 (F-41) */
 export function progressOf(tasks: ProjectTask[]): { done: number; total: number } {
   return { done: tasks.filter((t) => t.done).length, total: tasks.length };
+}
+
+/** 내 달력 "업무 방 할 일" 패널의 프로젝트: 대시보드와 같은 것·같은 순서, 태그로 걸러 보는 중이면 그 태그만 (F-42a) */
+export function panelProjects(projects: Project[], tagFilter: string | null): Project[] {
+  const shown = dashboardProjects(projects);
+  return tagFilter ? shown.filter((p) => p.tagId === tagFilter) : shown;
+}
+
+/** 아직 안 끝난 하위 할 일 (순서대로). 끝낸 것은 패널에 보이지 않는다 (F-42a) */
+export function remainingTasksOf(projectTasks: ProjectTask[], projectId: string): ProjectTask[] {
+  return tasksOfProject(projectTasks, projectId).filter((t) => !t.done);
 }
