@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
@@ -104,6 +104,29 @@ describe("App", () => {
     expect(await screen.findByRole("button", { name: new RegExp(`${todayKey()} 할 일 1개`) })).toBeInTheDocument();
     expect(within(panel).queryByText("동생이랑 게임하기")).not.toBeInTheDocument();
   });
+
+  it("언젠가 할 일에는 체크박스가 없고, 휴지통을 누르면 한 번 더 물은 뒤 지운다 (F-12a)", async () => {
+    mockBackend.reset({ tasks: [task("동생이랑 게임하기", 1), task("책 읽기", 2)] });
+    const user = userEvent.setup();
+    render(<App />);
+
+    const panel = await screen.findByRole("complementary", { name: "언젠가 할 일" });
+    await within(panel).findByText("동생이랑 게임하기");
+    expect(within(panel).queryByRole("checkbox")).not.toBeInTheDocument();
+
+    // 취소하면 그대로 남는다
+    await user.click(within(panel).getByRole("button", { name: "동생이랑 게임하기 삭제" }));
+    await user.click(within(panel).getByRole("button", { name: "취소" }));
+    expect(within(panel).getByText("동생이랑 게임하기")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "삭제" })).not.toBeInTheDocument();
+
+    // 삭제를 누르면 그 할 일만 지워진다
+    await user.click(within(panel).getByRole("button", { name: "동생이랑 게임하기 삭제" }));
+    await user.click(within(panel).getByRole("button", { name: "삭제" }));
+    await waitFor(() => expect(within(panel).queryByText("동생이랑 게임하기")).not.toBeInTheDocument());
+    expect(within(panel).getByText("책 읽기")).toBeInTheDocument();
+    expect(useApp.getState().tasks.map((t) => t.id)).toEqual(["책 읽기"]);
+  });
 });
 
 describe("기간 일정", () => {
@@ -166,8 +189,8 @@ describe("순서 바꾸기", () => {
     await useApp.getState().reorderTags([ids[1], ids[0], ...ids.slice(2)]);
     render(<App />);
     const panel = await screen.findByRole("complementary", { name: "언젠가 할 일" });
-    const titles = within(panel).getAllByRole("checkbox").map((el) => el.getAttribute("aria-label"));
-    expect(titles).toEqual(["생활1 완료", "공부1 완료"]);
+    const titles = within(panel).getAllByRole("button", { name: /삭제$/ }).map((el) => el.getAttribute("aria-label"));
+    expect(titles).toEqual(["생활1 삭제", "공부1 삭제"]);
   });
 });
 

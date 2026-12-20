@@ -1,9 +1,9 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { todayKey } from "../lib/dates";
 import { paletteOf } from "../lib/tagColors";
 import { filterByTag, somedayTasks, useApp } from "../store";
 import type { Tag, Task } from "../types";
-import { Checkbox, TagLabel, addButton } from "./common";
+import { TagLabel, addButton } from "./common";
 import { SortableList, useSomedayDroppable, useTaskDraggable } from "./dnd";
 
 /** 오른쪽 "언젠가 할 일" 패널 (F-4, F-8, F-12, F-17) */
@@ -55,10 +55,16 @@ export function SomedayPanel() {
   );
 }
 
+/** 언젠가 패널 항목. 체크박스 없이 [태그] 제목만 보이고, 마우스를 올리면 오늘 하기·휴지통이 나타난다 (F-12, F-12a) */
 function SomedayItem({ task, tag }: { task: Task; tag: Tag | undefined }) {
-  const { toggleDone, moveTask, openForm } = useApp();
+  const { moveTask, openForm, deleteTask } = useApp();
   const { dragRef, dragProps, dragStyle, isDragging } = useTaskDraggable(task.id);
+  const [confirming, setConfirming] = useState(false);
   const p = paletteOf(tag, task.done);
+  // 버튼을 누를 때 카드 끌기가 시작되지 않게 한다
+  const noDrag = (e: React.PointerEvent) => e.stopPropagation();
+  // 제목이 최대한 보이도록 마우스를 올렸을 때만 나타난다
+  const onHover = "hidden group-focus-within:inline-flex group-hover:inline-flex";
 
   return (
     <li
@@ -70,23 +76,62 @@ function SomedayItem({ task, tag }: { task: Task; tag: Tag | undefined }) {
       style={{ background: p.bg, borderColor: p.border, ...dragStyle }}
       onDoubleClick={() => openForm({ mode: "edit", taskId: task.id })}
     >
-      <Checkbox checked={task.done} onToggle={() => toggleDone(task.id)} label={`${task.title} 완료`} />
       <TagLabel tag={tag} done={task.done} />
       {/* 한 줄을 넘으면 … 으로 줄인다 (F-11a) */}
       <span className={`min-w-0 flex-1 truncate ${task.done ? "text-gray-400 line-through" : ""}`} title={task.title}>
         {task.title}
       </span>
-      {!task.done && (
-        <button
-          type="button"
-          onClick={() => moveTask(task.id, todayKey())}
-          onPointerDown={(e) => e.stopPropagation()}
-          /* 제목이 최대한 보이도록 마우스를 올렸을 때만 나타난다 */
-          className="hidden shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-brand-500 shadow-sm group-focus-within:inline-block group-hover:inline-block hover:bg-brand-50"
-        >
-          오늘 하기
-        </button>
+      {confirming ? (
+        // 확인 중에는 마우스를 치워도 그대로 보인다
+        <span className="flex shrink-0 gap-1" onPointerDown={noDrag} onDoubleClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            onClick={() => deleteTask(task.id)}
+            className="rounded-full bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white shadow-sm hover:bg-brand-600"
+          >
+            삭제
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-gray-500 shadow-sm hover:bg-gray-50"
+          >
+            취소
+          </button>
+        </span>
+      ) : (
+        <>
+          {!task.done && (
+            <button
+              type="button"
+              onClick={() => moveTask(task.id, todayKey())}
+              onPointerDown={noDrag}
+              className={`${onHover} shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-brand-500 shadow-sm hover:bg-brand-50`}
+            >
+              오늘 하기
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={`${task.title} 삭제`}
+            title="삭제"
+            onClick={() => setConfirming(true)}
+            onPointerDown={noDrag}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className={`${onHover} h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm hover:text-brand-500`}
+          >
+            <TrashIcon />
+          </button>
+        </>
       )}
     </li>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <path d="M2.5 4h11M6 4V2.75h4V4M4 4l.7 9.25h6.6L12 4M6.75 6.5v4.5M9.25 6.5v4.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
