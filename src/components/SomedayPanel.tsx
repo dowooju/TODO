@@ -118,7 +118,7 @@ function SomedayItem({ task, tag }: { task: Task; tag: Tag | undefined }) {
             onClick={() => setConfirming(true)}
             onPointerDown={noDrag}
             onDoubleClick={(e) => e.stopPropagation()}
-            className={`${onHover} h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm hover:text-brand-500`}
+            className={`${onHover} h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-gray-400 shadow-sm hover:text-brand-500`}
           >
             <TrashIcon />
           </button>
