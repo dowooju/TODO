@@ -34,7 +34,7 @@ pub fn normalize_time(time: Option<String>) -> AppResult<Option<String>> {
     }
 }
 
-fn normalize_title(title: &str) -> AppResult<String> {
+pub(crate) fn normalize_title(title: &str) -> AppResult<String> {
     let t = title.trim();
     if t.is_empty() {
         return Err(AppError::Invalid("제목을 입력해 주세요.".into()));
@@ -42,7 +42,7 @@ fn normalize_title(title: &str) -> AppResult<String> {
     Ok(t.to_string())
 }
 
-fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> AppResult<Option<String>> {
+pub(crate) fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> AppResult<Option<String>> {
     match tag_id.filter(|t| !t.is_empty()) {
         None => Ok(None),
         Some(id) => {
@@ -60,7 +60,7 @@ fn normalize_tag_id(conn: &Connection, tag_id: Option<String>) -> AppResult<Opti
 // ───────────────────────── 할 일 ─────────────────────────
 
 const TASK_COLUMNS: &str =
-    "id, title, description, date, due_time, tag_id, done, sort_order, created_at, updated_at";
+    "id, title, description, date, due_time, tag_id, done, sort_order, created_at, updated_at, project_id";
 
 fn row_to_task(r: &Row) -> rusqlite::Result<Task> {
     Ok(Task {
@@ -74,6 +74,7 @@ fn row_to_task(r: &Row) -> rusqlite::Result<Task> {
         sort_order: r.get(7)?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        project_id: r.get(10)?,
     })
 }
 
@@ -266,7 +267,7 @@ pub fn reorder_tags(conn: &Connection, ids: &[String]) -> AppResult<()> {
 
 // ───────────────────────── 기간 일정 ─────────────────────────
 
-const PERIOD_COLUMNS: &str = "id, title, start_date, end_date, tag_id, created_at, updated_at";
+const PERIOD_COLUMNS: &str = "id, title, start_date, end_date, tag_id, created_at, updated_at, project_id";
 
 fn row_to_period(r: &Row) -> rusqlite::Result<Period> {
     Ok(Period {
@@ -277,7 +278,16 @@ fn row_to_period(r: &Row) -> rusqlite::Result<Period> {
         tag_id: r.get(4)?,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
+        project_id: r.get(7)?,
     })
+}
+
+/// 마감 주간은 프로젝트에서만 바꾼다 (F-54)
+fn ensure_not_deadline_week(p: &Period) -> AppResult<()> {
+    if p.project_id.is_some() {
+        return Err(AppError::Invalid("마감 주간은 프로젝트의 마감일에서 바꿔 주세요.".into()));
+    }
+    Ok(())
 }
 
 pub fn list_periods(conn: &Connection) -> AppResult<Vec<Period>> {
@@ -317,7 +327,7 @@ pub fn create_period(conn: &Connection, input: PeriodInput) -> AppResult<Period>
 }
 
 pub fn update_period(conn: &Connection, id: &str, input: PeriodInput) -> AppResult<Period> {
-    get_period(conn, id)?;
+    ensure_not_deadline_week(&get_period(conn, id)?)?;
     let (title, start, end, tag_id) = normalize_period(conn, input)?;
     conn.execute(
         "UPDATE periods SET title = ?2, start_date = ?3, end_date = ?4, tag_id = ?5, updated_at = ?6 WHERE id = ?1",
@@ -327,6 +337,9 @@ pub fn update_period(conn: &Connection, id: &str, input: PeriodInput) -> AppResu
 }
 
 pub fn delete_period(conn: &Connection, id: &str) -> AppResult<()> {
+    if let Ok(p) = get_period(conn, id) {
+        ensure_not_deadline_week(&p)?;
+    }
     conn.execute("DELETE FROM periods WHERE id = ?1", [id])?;
     Ok(())
 }

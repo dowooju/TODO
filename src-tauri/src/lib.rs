@@ -1,9 +1,13 @@
 mod commands;
 mod db;
+mod deadlines;
 mod error;
 mod google;
 mod models;
+mod copies;
+mod notes_links;
 mod notifier;
+mod projects;
 mod repo;
 mod sync;
 mod tray;
@@ -70,12 +74,36 @@ pub fn run() {
             commands::set_task_date,
             commands::delete_task,
             commands::reorder_tasks,
+            commands::copy_project_task,
             commands::list_day_orders,
             commands::set_day_order,
             commands::list_periods,
             commands::create_period,
             commands::update_period,
             commands::delete_period,
+            commands::list_projects,
+            commands::create_project,
+            commands::update_project,
+            commands::set_project_memo,
+            commands::set_project_status,
+            commands::set_project_layout,
+            commands::delete_project,
+            commands::list_project_tasks,
+            commands::create_project_task,
+            commands::rename_project_task,
+            commands::set_project_task_done,
+            commands::delete_project_task,
+            commands::reorder_project_tasks,
+            commands::list_project_notes,
+            commands::create_project_note,
+            commands::update_project_note,
+            commands::delete_project_note,
+            commands::list_project_links,
+            commands::create_project_link,
+            commands::update_project_link,
+            commands::delete_project_link,
+            commands::reorder_project_links,
+            commands::open_link,
             commands::list_google_events,
             commands::list_tags,
             commands::create_tag,

@@ -4,12 +4,14 @@
  * - 체크리스트 항목 → 언젠가 패널: 날짜 해제
  * - 체크리스트 항목 → 다른 날짜 칸: 날짜 변경
  * - 같은 묶음(같은 날짜 / 언젠가 할 일의 같은 태그) 안의 다른 항목 위: 순서 바꾸기
+ * - "업무 방 할 일" 패널의 하위 할 일 → 날짜 칸이나 그날 체크리스트: 그 날짜로 복사 (F-42)
  */
 import {
   DndContext,
   DragOverlay,
   PointerSensor,
   pointerWithin,
+  useDraggable,
   useDroppable,
   useSensor,
   useSensors,
@@ -28,6 +30,8 @@ import type { Task } from "../types";
 
 export const SOMEDAY_DROP_ID = "someday";
 const dateDropId = (dateKey: string) => `date:${dateKey}`;
+/** 업무 방 하위 할 일을 끌 때의 ID (할 일 ID 와 겹치지 않게) */
+const PROJECT_TASK_PREFIX = "ptask:";
 
 /**
  * 끌고 있는 미리보기가 항상 마우스 바로 옆에 붙도록 옮긴다.
@@ -43,7 +47,11 @@ const followCursor: Modifier = ({ activatorEvent, draggingNodeRect, transform })
   };
 };
 
-const isAreaId = (id: string) => id === SOMEDAY_DROP_ID || id.startsWith("date:") || id.startsWith("week:");
+const isAreaId = (id: string) =>
+  id === SOMEDAY_DROP_ID || id.startsWith("date:") || id.startsWith("day:") || id.startsWith("week:");
+/** 날짜 칸(date:) 또는 주간 화면 체크리스트의 빈 곳(day:)이 가리키는 날짜 */
+const dateOfArea = (id: string) =>
+  id.startsWith("date:") ? id.slice(5) : id.startsWith("day:") ? id.slice(4) : undefined;
 
 /** 마우스 아래의 칸들 중 할 일 항목을 먼저 고른다 (항목은 언젠가 패널 같은 큰 칸 안에 들어 있으므로) */
 const itemsFirst: CollisionDetection = (args) => {
@@ -55,7 +63,8 @@ const itemsFirst: CollisionDetection = (args) => {
 const sameGroup = (a: Task, b: Task) => (a.date || b.date ? a.date === b.date : a.tagId === b.tagId);
 
 export function DndProvider({ children }: { children: ReactNode }) {
-  const { tasks, tags, tagFilter, googleEvents, moveTask, reorderTasks, setDayOrder } = useApp();
+  const { tasks, tags, tagFilter, googleEvents, projects, projectTasks, moveTask, reorderTasks, setDayOrder, copyProjectTaskTo } =
+    useApp();
   const [activeId, setActiveId] = useState<string | null>(null);
   // 5px 이상 움직여야 드래그로 본다. 그 전에는 일반 클릭으로 처리된다.
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -66,6 +75,15 @@ export function DndProvider({ children }: { children: ReactNode }) {
     const activeKey = String(e.active.id);
     const over = e.over?.id ? String(e.over.id) : null;
     if (!over || over === activeKey) return;
+
+    // 업무 방 하위 할 일: 놓은 날짜로 복사. 언젠가 패널 등 날짜가 없는 곳은 무시한다
+    if (activeKey.startsWith(PROJECT_TASK_PREFIX)) {
+      const date =
+        (e.over?.data.current?.date as string | undefined) ??
+        (dateOfArea(over) ?? tasks.find((t) => t.id === over)?.date);
+      if (date) copyProjectTaskTo(activeKey.slice(PROJECT_TASK_PREFIX.length), date);
+      return;
+    }
 
     // 같은 날 체크리스트 안(할 일 + 구글 일정)에서 순서 바꾸기
     const activeDate = e.active.data.current?.date as string | undefined;
@@ -98,7 +116,7 @@ export function DndProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const target = over === SOMEDAY_DROP_ID ? null : over.startsWith("date:") ? over.slice(5) : undefined;
+    const target = over === SOMEDAY_DROP_ID ? null : dateOfArea(over);
     if (target === undefined || target === task.date) return;
     moveTask(task.id, target);
   };
@@ -107,6 +125,12 @@ export function DndProvider({ children }: { children: ReactNode }) {
   const activeEvent = activeId?.startsWith("gcal:") ? googleEvents.find((g) => `gcal:${g.id}` === activeId) : undefined;
   const tag = active?.tagId ? tags.find((t) => t.id === active.tagId) : undefined;
   const p = paletteOf(tag, active?.done);
+  const activeSub = activeId?.startsWith(PROJECT_TASK_PREFIX)
+    ? projectTasks.find((t) => PROJECT_TASK_PREFIX + t.id === activeId)
+    : undefined;
+  const subProject = activeSub ? projects.find((x) => x.id === activeSub.projectId) : undefined;
+  const subTag = subProject?.tagId ? tags.find((t) => t.id === subProject.tagId) : undefined;
+  const sp = paletteOf(subTag);
 
   return (
     <DndContext
@@ -129,6 +153,19 @@ export function DndProvider({ children }: { children: ReactNode }) {
               </span>
             )}
             {active.title}
+          </div>
+        )}
+        {activeSub && (
+          <div
+            className="max-w-64 cursor-grabbing truncate rounded-lg border px-3 py-2 text-sm shadow-lg"
+            style={{ background: sp.bg, borderColor: sp.border }}
+          >
+            {activeSub.title}
+            {subProject && (
+              <span className="ml-1.5 rounded-full bg-white/70 px-1.5 text-[11px] font-semibold" style={{ color: sp.text }}>
+                {subProject.name}
+              </span>
+            )}
           </div>
         )}
         {activeEvent && (
@@ -182,7 +219,23 @@ export function useWeekShiftDroppable(direction: "prev" | "next") {
   return { dropRef: setNodeRef, isOver, isDragging: active != null };
 }
 
+/** 주간 화면 체크리스트의 빈 곳. 주간 바의 날짜 칸과 ID 가 겹치지 않게 따로 둔다 */
+export function useDayListDroppable(dateKey: string) {
+  const { setNodeRef, isOver } = useDroppable({ id: `day:${dateKey}` });
+  return { dropRef: setNodeRef, isOver };
+}
+
 export function useSomedayDroppable() {
   const { setNodeRef, isOver, active } = useDroppable({ id: SOMEDAY_DROP_ID });
   return { dropRef: setNodeRef, isOver, isDragging: active != null };
+}
+
+/** "업무 방 할 일" 패널의 하위 할 일. 달력의 날짜로 끌어다 놓으면 복사된다 (F-42) */
+export function useProjectTaskDraggable(projectTaskId: string) {
+  const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: PROJECT_TASK_PREFIX + projectTaskId });
+  return {
+    dragRef: setNodeRef,
+    dragProps: { ...listeners, "aria-roledescription": attributes["aria-roledescription"] },
+    isDragging,
+  };
 }

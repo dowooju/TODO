@@ -18,7 +18,8 @@ import { PREVIEW_ID, PeriodLines, contentOffset, layoutWeek } from "./PeriodLine
 
 /** ① 초기 화면 — 월간 달력 (F-1 ~ F-3) + 기간 일정 선 */
 export function MonthCalendar() {
-  const { month, tasks, tags, tagFilter, googleEvents, periods, dayOrders, openMonth, openDay, openPeriodForm } = useApp();
+  const { month, tasks, tags, tagFilter, googleEvents, periods, dayOrders, openMonth, openDay, openPeriodForm, openPeriod } =
+    useApp();
   const byDate = useMemo(() => tasksByDate(filterByTag(tasks, tagFilter)), [tasks, tagFilter]);
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
   const today = todayKey();
@@ -130,7 +131,7 @@ export function MonthCalendar() {
                 segments={segments}
                 tagMap={tagMap}
                 weekIndex={w}
-                onOpen={(id) => openPeriodForm({ mode: "edit", periodId: id })}
+                onOpen={openPeriod}
               />
             </div>
           );
@@ -309,7 +310,8 @@ function DayCell({
           const tag = t.tagId ? tagMap.get(t.tagId) : undefined;
           return (
             <CellLine key={x.id} title={t.title}>
-              <MiniCheck done={t.done} />
+              {/* 프로젝트에서 복사한 할 일은 네모를 태그 색으로 (F-44) */}
+              <MiniCheck done={t.done} color={t.projectId ? paletteOf(tag, t.done).text : undefined} />
               {tag && (
                 <span className="font-bold" style={{ color: paletteOf(tag, t.done).text }}>
                   [{tag.name}]
@@ -340,14 +342,15 @@ function CellLine({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** 칸 안의 작은 체크박스 (보기 전용. 체크는 주간 화면에서) */
-function MiniCheck({ done }: { done: boolean }) {
+function MiniCheck({ done, color }: { done: boolean; color?: string }) {
   return (
     <span
       aria-hidden
       className="flex h-[11px] w-[11px] shrink-0 items-center justify-center rounded-[2px] border border-gray-400 bg-white"
+      style={color ? { borderColor: color, background: color } : undefined}
     >
       {done && (
-        <svg viewBox="0 0 12 12" className="h-[9px] w-[9px] text-gray-400">
+        <svg viewBox="0 0 12 12" className={`h-[9px] w-[9px] ${color ? "text-white" : "text-gray-400"}`}>
           <path d="M2.5 6.5l2.2 2.2L9.5 3.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
       )}
