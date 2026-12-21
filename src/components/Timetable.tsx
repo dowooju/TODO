@@ -102,6 +102,20 @@ function RoutineCard({ title, slots, onChange }: { title: string; slots: Routine
   );
 }
 
+/**
+ * 한 점에서 다른 칸에 닿기까지 비어 있는 시간 (분).
+ * before: 반시계 방향(앞 칸의 끝까지), after: 시계 방향(다음 칸의 시작까지). 칸이 없으면 한 바퀴
+ */
+function freeAround(slots: RoutineSlot[], minute: number) {
+  let before = 1440;
+  let after = 1440;
+  for (const s of slots) {
+    after = Math.min(after, (s.start - minute + 1440) % 1440);
+    before = Math.min(before, (minute - (s.end % 1440) + 1440) % 1440);
+  }
+  return { before, after };
+}
+
 const SIZE = 320;
 const C = SIZE / 2;
 const R = 128;
@@ -120,7 +134,8 @@ function RoutineClock({
   onCreate: (start: number, end: number) => void;
 }) {
   // 드래그: 누른 곳(anchor)에서 시계 방향(+)·반대 방향(-)으로 얼마나 돌았는지(total) 모은다
-  const drag = useRef<{ anchor: number; last: number; total: number; slotId: string | null } | null>(null);
+  // 다른 칸과 겹치지 않게, 누른 곳이 든 빈 구간(min~max) 안에서만 늘어난다
+  const drag = useRef<{ anchor: number; last: number; total: number; min: number; max: number; slotId: string | null } | null>(null);
   const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
 
   const minuteAt = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -132,9 +147,10 @@ function RoutineClock({
   };
 
   /** 드래그한 범위를 30분 단위로 맞춘 칸. 너무 짧으면 null */
-  const rangeOf = (d: { anchor: number; total: number }) => {
-    const a = Math.round(Math.min(d.anchor, d.anchor + d.total) / SNAP) * SNAP;
-    const b = Math.round(Math.max(d.anchor, d.anchor + d.total) / SNAP) * SNAP;
+  const rangeOf = (d: { anchor: number; total: number; min: number; max: number }) => {
+    const t = Math.max(d.min, Math.min(d.max, d.total));
+    const a = Math.round(Math.min(d.anchor, d.anchor + t) / SNAP) * SNAP;
+    const b = Math.round(Math.max(d.anchor, d.anchor + t) / SNAP) * SNAP;
     if (b - a < SNAP) return null;
     const start = ((a % 1440) + 1440) % 1440;
     return { start, end: b - a >= 1440 ? start : (start + (b - a)) % 1440 };
@@ -151,7 +167,10 @@ function RoutineClock({
         if (dist > R + 10 || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const slotId = (e.target as Element).closest("[data-slot]")?.getAttribute("data-slot") ?? null;
-        drag.current = { anchor: minute, last: minute, total: 0, slotId };
+        // 이미 있는 칸 위에서 누르면 새 칸을 만들지 않는다 (살짝 누르기로 고치기만)
+        const inSlot = slotId !== null || slots.some((s) => (minute - s.start + 1440) % 1440 < durationOf(s));
+        const { before, after } = freeAround(slots, minute);
+        drag.current = { anchor: minute, last: minute, total: 0, min: inSlot ? 0 : -before, max: inSlot ? 0 : after, slotId };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
@@ -161,6 +180,7 @@ function RoutineClock({
         let delta = minute - d.last;
         if (delta > 720) delta -= 1440;
         if (delta < -720) delta += 1440;
+        // 겹치기 직전에서 멈춘다. total 은 실제 움직임을 따라가고, 칸은 막힌 곳까지만
         d.total = Math.max(-1440, Math.min(1440, d.total + delta));
         d.last = minute;
         setPreview(Math.abs(d.total) >= 10 ? rangeOf(d) : null);
@@ -502,7 +522,17 @@ function DayColumn({
     const m = from * 60 + Math.floor(((y / HOUR_PX) * 60) / SNAP) * SNAP;
     return Math.max(from * 60, Math.min(to * 60 - SNAP, m));
   };
-  const rangeTo = (anchor: number, cur: number) => ({ start: Math.min(anchor, cur), end: Math.max(anchor, cur) + SNAP });
+  /**
+   * anchor 에서 cur 까지 끈 칸. 다른 블록과 겹치지 않게 이웃 블록에 닿는 곳에서 멈추고,
+   * 이미 있는 블록 위에서 시작했으면 null (살짝 누르기로 고치기만)
+   */
+  const rangeTo = (anchor: number, cur: number, blockId: string | null) => {
+    if (blockId !== null || blocks.some((b) => b.start <= anchor && anchor < b.end)) return null;
+    const lo = Math.max(from * 60, ...blocks.filter((b) => b.end <= anchor).map((b) => b.end));
+    const hi = Math.min(to * 60, ...blocks.filter((b) => b.start > anchor).map((b) => b.start));
+    const c = Math.max(lo, Math.min(hi - SNAP, cur));
+    return { start: Math.min(anchor, c), end: Math.max(anchor, c) + SNAP };
+  };
 
   const top = (m: number) => ((m - from * 60) / 60) * HOUR_PX;
 
@@ -524,7 +554,7 @@ function DayColumn({
         const d = drag.current;
         if (!d) return;
         if (Math.abs(e.clientY - d.y) > 4) d.moved = true;
-        if (d.moved) setPreview(rangeTo(d.anchor, slotAt(e)));
+        if (d.moved) setPreview(rangeTo(d.anchor, slotAt(e), d.blockId));
       }}
       onPointerUp={(e) => {
         const d = drag.current;
@@ -537,8 +567,8 @@ function DayColumn({
           if (block) onPick(block);
           return;
         }
-        const r = rangeTo(d.anchor, slotAt(e));
-        onCreate(r.start, r.end);
+        const r = rangeTo(d.anchor, slotAt(e), d.blockId);
+        if (r) onCreate(r.start, r.end);
       }}
       onPointerCancel={() => {
         drag.current = null;
