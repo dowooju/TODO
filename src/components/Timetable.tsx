@@ -159,7 +159,7 @@ function RoutineClock({
   return (
     <svg
       viewBox={`0 0 ${SIZE} ${SIZE}`}
-      className="w-[300px] max-w-full shrink-0 cursor-crosshair touch-none"
+      className="w-[440px] max-w-full shrink-0 cursor-crosshair touch-none"
       role="img"
       aria-label="하루 일과 동그라미. 드래그해서 시간을 고르세요"
       onPointerDown={(e) => {
@@ -390,7 +390,6 @@ const EDIT_FROM = 6;
 function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (blocks: WeekBlock[]) => void }) {
   const [editMode, setEditMode] = useState(false);
   const ed = useSlotEditor(blocks, onChange);
-  const today = new Date().getDay();
 
   // 보기: 블록이 있는 시간만. 수정: 하루 끝(24시)까지, 시작은 6시나 그보다 이른 블록부터
   const range = hourRangeOf(blocks);
@@ -430,9 +429,9 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
           {DAY_NAMES.map((d, i) => (
             <div
               key={d}
-              className={`rounded-t-lg py-1.5 text-center text-sm font-bold ${
-                i === 0 ? "text-sunday" : i === 6 ? "text-saturday" : "text-gray-600"
-              } ${i === today ? "bg-brand-100" : ""}`}
+              className={`mx-0.5 mb-1 rounded-lg py-2 text-center text-base font-bold ${
+                i === 0 ? "bg-[#fde2e9] text-sunday" : i === 6 ? "bg-[#e3ecfb] text-saturday" : "bg-brand-100 text-brand-600"
+              }`}
             >
               {d}
             </div>
@@ -443,7 +442,10 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
             {[...hours, to].map((h, i) => (
               <span
                 key={h}
-                className="absolute right-2 -translate-y-1/2 text-xs tabular-nums text-gray-400"
+                className={`absolute right-2 -translate-y-1/2 tabular-nums ${
+                  // 0·6·12·18·24시는 진하게
+                  h % 6 === 0 ? "text-sm font-bold text-gray-700" : "text-xs text-gray-400"
+                }`}
                 style={{ top: i * HOUR_PX }}
               >
                 {h}시
@@ -456,7 +458,6 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
               key={day}
               from={from}
               to={to}
-              isToday={day === today}
               editMode={editMode}
               blocks={ed.shown.filter((b) => b.day === day)}
               activeId={ed.editing?.id ?? null}
@@ -495,7 +496,6 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
 function DayColumn({
   from,
   to,
-  isToday,
   editMode,
   blocks,
   activeId,
@@ -505,7 +505,6 @@ function DayColumn({
 }: {
   from: number;
   to: number;
-  isToday: boolean;
   editMode: boolean;
   blocks: WeekBlock[];
   activeId: string | null;
@@ -538,11 +537,14 @@ function DayColumn({
 
   return (
     <div
-      className={`relative border-l border-gray-100 ${isToday ? "bg-brand-50/50" : ""} ${editMode ? "cursor-crosshair touch-none" : ""}`}
+      className={`relative border-l border-gray-100 ${editMode ? "cursor-crosshair touch-none" : ""}`}
       style={{
         height: (to - from) * HOUR_PX,
-        // 한 시간마다 가는 줄
-        backgroundImage: `repeating-linear-gradient(to bottom, #f0f0f0 0 1px, transparent 1px ${HOUR_PX}px)`,
+        // 한 시간마다 가는 줄, 6시간마다(0·6·12·18시) 진한 줄
+        // (줄 하나짜리 무늬를 정해진 크기로 되풀이해야 칸 높이와 상관없이 제자리에 그려진다)
+        backgroundImage: "linear-gradient(#c9c9c9 0 1.5px, transparent 1.5px), linear-gradient(#f0f0f0 0 1px, transparent 1px)",
+        backgroundSize: `100% ${HOUR_PX * 6}px, 100% ${HOUR_PX}px`,
+        backgroundPosition: `0 ${((6 - (from % 6)) % 6) * HOUR_PX}px, 0 0`,
       }}
       onPointerDown={(e) => {
         if (!editMode || e.button !== 0) return;
