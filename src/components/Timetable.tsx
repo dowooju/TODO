@@ -385,27 +385,99 @@ function SlotForm<T extends RoutineSlot>({
 const HOUR_PX = 40;
 /** 수정 화면은 적어도 이 시각부터 보여 준다 */
 const EDIT_FROM = 6;
+/** 시각 숫자 칸 너비 (px) */
+const LABEL_PX = 48;
 
-/** 보기 전용 주간표. "수정하기"를 누르면 요일 칸을 위아래로 드래그해 블록을 만든다 */
+/** 이름·색을 정하고 있는 블록들. 여러 요일에 걸쳐 끌면 요일마다 하나씩 생기고 이름·색을 함께 정한다 */
+interface WeekEditing {
+  blocks: WeekBlock[];
+  isNew: boolean;
+}
+
+/** 드래그로 고른 범위: 요일들과 시간 */
+interface WeekRange {
+  days: number[];
+  start: number;
+  end: number;
+}
+
+/** "월요일", "월~수요일", "월·수요일" */
+function daysLabel(days: number[]) {
+  if (days.length === 1) return `${DAY_NAMES[days[0]]}요일`;
+  const contiguous = days[days.length - 1] - days[0] + 1 === days.length;
+  return contiguous ? `${DAY_NAMES[days[0]]}~${DAY_NAMES[days[days.length - 1]]}요일` : `${days.map((d) => DAY_NAMES[d]).join("·")}요일`;
+}
+
+/**
+ * 보기 전용 주간표. "수정하기"를 누르면 표를 드래그해 블록을 만든다.
+ * 위아래로 끌면 시간, 옆으로 끌면 요일이 늘어난다 (월 9시 → 수 12시: 월·화·수 9~12시)
+ */
 function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (blocks: WeekBlock[]) => void }) {
   const [editMode, setEditMode] = useState(false);
-  const ed = useSlotEditor(blocks, onChange);
+  const [editing, setEditing] = useState<WeekEditing | null>(null);
+  const [preview, setPreview] = useState<WeekRange | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ day: number; minute: number; x: number; y: number; moved: boolean; blockId: string | null } | null>(null);
 
   // 보기: 블록이 있는 시간만. 수정: 하루 끝(24시)까지, 시작은 6시나 그보다 이른 블록부터
   const range = hourRangeOf(blocks);
   const [from, to] = editMode ? [Math.min(EDIT_FROM, range?.[0] ?? EDIT_FROM), 24] : (range ?? [0, 0]);
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
 
+  // 그리는 블록: 고치는 중인 블록은 고친 모습으로, 새로 만드는 블록은 저장 전에도 보여 준다
+  const editIds = new Set(editing?.blocks.map((b) => b.id));
+  const shown = [
+    ...blocks.map((b) => editing?.blocks.find((e) => e.id === b.id) ?? b),
+    ...(editing?.isNew ? editing.blocks : []),
+  ];
+  const first = editing?.blocks[0] ?? null;
+
   const toggle = () => {
-    ed.cancel();
+    setEditing(null);
     setEditMode((v) => !v);
+  };
+  const save = () => {
+    if (!editing) return;
+    const saved = editing.blocks.map((b) => ({ ...b, label: b.label.trim() }));
+    onChange(editing.isNew ? [...blocks, ...saved] : blocks.map((b) => saved.find((s) => s.id === b.id) ?? b));
+    setEditing(null);
+  };
+  const remove = (id: string) => {
+    onChange(blocks.filter((b) => b.id !== id));
+    setEditing(null);
+  };
+
+  /** 누른 곳의 요일과 시각(30분 단위로 내림). 시각 숫자 칸이면 day 는 -1 */
+  const pointAtGrid = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const r = body.current!.getBoundingClientRect();
+    const x = e.clientX - r.left - LABEL_PX;
+    const day = x < 0 ? -1 : Math.min(6, Math.floor(x / ((r.width - LABEL_PX) / 7)));
+    const m = from * 60 + Math.floor((((e.clientY - r.top) / HOUR_PX) * 60) / SNAP) * SNAP;
+    return { day, minute: Math.max(from * 60, Math.min(to * 60 - SNAP, m)) };
+  };
+
+  /**
+   * 누른 곳(요일 anchorDay, 시각 anchor)에서 (curDay, cur)까지 끈 범위.
+   * 다른 블록과 겹치지 않게 이웃 블록에 닿는 곳에서 멈춘다. 누른 시각에 이미 블록이 있는 요일은 건너뛰고,
+   * 누른 칸 자체가 블록이면 null (살짝 누르기로 고치기만)
+   */
+  const rangeOf = (anchorDay: number, anchor: number, curDay: number, cur: number, blockId: string | null): WeekRange | null => {
+    const covered = (day: number) => blocks.some((b) => b.day === day && b.start <= anchor && anchor < b.end);
+    if (blockId !== null || covered(anchorDay)) return null;
+    const days: number[] = [];
+    for (let d = Math.min(anchorDay, curDay); d <= Math.max(anchorDay, curDay); d++) if (!covered(d)) days.push(d);
+    const mine = blocks.filter((b) => days.includes(b.day));
+    const lo = Math.max(from * 60, ...mine.filter((b) => b.end <= anchor).map((b) => b.end));
+    const hi = Math.min(to * 60, ...mine.filter((b) => b.start > anchor).map((b) => b.start));
+    const c = Math.max(lo, Math.min(hi - SNAP, cur));
+    return { days, start: Math.min(anchor, c), end: Math.max(anchor, c) + SNAP };
   };
 
   return (
     <div className="rounded-2xl border border-brand-100 bg-white p-5 shadow-sm">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-lg font-bold text-brand-500">일주일 시간표</h2>
-        {editMode && <span className="text-sm text-gray-400">요일 칸을 위아래로 드래그해서 시간을 골라요</span>}
+        {editMode && <span className="text-sm text-gray-400">드래그해서 시간을 골라요 · 옆으로 끌면 여러 요일에 한 번에</span>}
         <button
           type="button"
           onClick={toggle}
@@ -424,70 +496,117 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
           일주일 시간표를 채워 보세요!
         </p>
       ) : (
-        <div className="grid grid-cols-[48px_repeat(7,minmax(0,1fr))]">
-          <div />
-          {DAY_NAMES.map((d, i) => (
-            <div
-              key={d}
-              className={`mx-0.5 mb-1 rounded-lg py-2 text-center text-base font-bold ${
-                i === 0 ? "bg-[#fde2e9] text-sunday" : i === 6 ? "bg-[#e3ecfb] text-saturday" : "bg-brand-100 text-brand-600"
-              }`}
-            >
-              {d}
-            </div>
-          ))}
-
-          {/* 시각 숫자: 각 줄의 윗선에 맞춘다 */}
-          <div className="relative" style={{ height: hours.length * HOUR_PX }}>
-            {[...hours, to].map((h, i) => (
-              <span
-                key={h}
-                className={`absolute right-2 -translate-y-1/2 tabular-nums ${
-                  // 0·6·12·18·24시는 진하게
-                  h % 6 === 0 ? "text-sm font-bold text-gray-700" : "text-xs text-gray-400"
+        <>
+          <div className="grid grid-cols-[48px_repeat(7,minmax(0,1fr))]">
+            <div />
+            {DAY_NAMES.map((d, i) => (
+              <div
+                key={d}
+                className={`mx-0.5 mb-1 rounded-lg py-2 text-center text-base font-bold ${
+                  i === 0 ? "bg-[#fde2e9] text-sunday" : i === 6 ? "bg-[#e3ecfb] text-saturday" : "bg-brand-100 text-brand-600"
                 }`}
-                style={{ top: i * HOUR_PX }}
               >
-                {h}시
-              </span>
+                {d}
+              </div>
             ))}
           </div>
 
-          {DAY_NAMES.map((_, day) => (
-            <DayColumn
-              key={day}
-              from={from}
-              to={to}
-              editMode={editMode}
-              blocks={ed.shown.filter((b) => b.day === day)}
-              activeId={ed.editing?.id ?? null}
-              onPick={ed.setEditing}
-              onCreate={(start, end) =>
-                ed.setEditing({ id: crypto.randomUUID(), day, start, end, label: "", color: nextColor(blocks) })
+          <div
+            ref={body}
+            className={`grid grid-cols-[48px_repeat(7,minmax(0,1fr))] ${editMode ? "cursor-crosshair touch-none" : ""}`}
+            onPointerDown={(e) => {
+              if (!editMode || e.button !== 0) return;
+              const p = pointAtGrid(e);
+              if (p.day < 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              const blockId = (e.target as Element).closest("[data-block]")?.getAttribute("data-block") ?? null;
+              drag.current = { ...p, x: e.clientX, y: e.clientY, moved: false, blockId };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d) return;
+              if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) d.moved = true;
+              if (!d.moved) return;
+              const p = pointAtGrid(e);
+              setPreview(rangeOf(d.day, d.minute, Math.max(0, p.day), p.minute, d.blockId));
+            }}
+            onPointerUp={(e) => {
+              const d = drag.current;
+              drag.current = null;
+              setPreview(null);
+              if (!d) return;
+              if (!d.moved) {
+                // 살짝 누르기: 블록이면 고치기
+                const block = blocks.find((b) => b.id === d.blockId);
+                if (block) setEditing({ blocks: [block], isNew: false });
+                return;
               }
-            >
-              {ed.editing?.day === day && (
-                <SlotForm
-                  key={ed.editing.id}
-                  heading={`${DAY_NAMES[day]}요일 ${clockLabel(ed.editing.start)} ~ ${clockLabel(ed.editing.end)}`}
-                  slot={ed.editing}
-                  isNew={ed.isNew}
-                  onChange={ed.setEditing}
-                  onSave={ed.save}
-                  onRemove={ed.remove}
-                  onCancel={ed.cancel}
-                  // 블록 바로 밑에 띄우되, 표 아래쪽이면 블록 위로. 오른쪽 요일은 오른쪽 끝에 맞춘다
-                  className={day <= 3 ? "left-0" : "right-0"}
-                  style={
-                    ed.editing.end > (to - 4) * 60
-                      ? { bottom: ((to * 60 - ed.editing.start) / 60) * HOUR_PX + 4 }
-                      : { top: ((ed.editing.end - from * 60) / 60) * HOUR_PX + 4 }
-                  }
-                />
-              )}
-            </DayColumn>
-          ))}
-        </div>
+              const p = pointAtGrid(e);
+              const r = rangeOf(d.day, d.minute, Math.max(0, p.day), p.minute, d.blockId);
+              if (!r) return;
+              const color = nextColor(blocks);
+              setEditing({
+                isNew: true,
+                blocks: r.days.map((day) => ({ id: crypto.randomUUID(), day, start: r.start, end: r.end, label: "", color })),
+              });
+            }}
+            onPointerCancel={() => {
+              drag.current = null;
+              setPreview(null);
+            }}
+          >
+            {/* 시각 숫자: 각 줄의 윗선에 맞춘다 */}
+            <div className="relative" style={{ height: hours.length * HOUR_PX }}>
+              {[...hours, to].map((h, i) => (
+                <span
+                  key={h}
+                  className={`absolute right-2 -translate-y-1/2 tabular-nums ${
+                    // 0·6·12·18·24시는 진하게
+                    h % 6 === 0 ? "text-sm font-bold text-gray-700" : "text-xs text-gray-400"
+                  }`}
+                  style={{ top: i * HOUR_PX }}
+                >
+                  {h}시
+                </span>
+              ))}
+            </div>
+
+            {DAY_NAMES.map((_, day) => (
+              <DayColumn
+                key={day}
+                from={from}
+                to={to}
+                editMode={editMode}
+                blocks={shown.filter((b) => b.day === day)}
+                activeIds={editIds}
+                preview={preview?.days.includes(day) ? preview : null}
+              >
+                {first && editing && first.day === day && (
+                  <SlotForm
+                    key={first.id}
+                    heading={`${daysLabel(editing.blocks.map((b) => b.day))} ${clockLabel(first.start)} ~ ${clockLabel(first.end)}`}
+                    slot={first}
+                    isNew={editing.isNew}
+                    // 이름·색은 함께 고른 요일 모두에 똑같이
+                    onChange={(s) =>
+                      setEditing({ ...editing, blocks: editing.blocks.map((b) => ({ ...b, label: s.label, color: s.color })) })
+                    }
+                    onSave={save}
+                    onRemove={remove}
+                    onCancel={() => setEditing(null)}
+                    // 블록 바로 밑에 띄우되, 표 아래쪽이면 블록 위로. 오른쪽 요일은 오른쪽 끝에 맞춘다
+                    className={day <= 3 ? "left-0" : "right-0"}
+                    style={
+                      first.end > (to - 4) * 60
+                        ? { bottom: ((to * 60 - first.start) / 60) * HOUR_PX + 4 }
+                        : { top: ((first.end - from * 60) / 60) * HOUR_PX + 4 }
+                    }
+                  />
+                )}
+              </DayColumn>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );
@@ -498,46 +617,24 @@ function DayColumn({
   to,
   editMode,
   blocks,
-  activeId,
-  onPick,
-  onCreate,
+  activeIds,
+  preview,
   children,
 }: {
   from: number;
   to: number;
   editMode: boolean;
   blocks: WeekBlock[];
-  activeId: string | null;
-  onPick: (block: WeekBlock) => void;
-  onCreate: (start: number, end: number) => void;
+  activeIds: Set<string>;
+  /** 이 요일에 걸친 드래그 범위 */
+  preview: { start: number; end: number } | null;
   children?: ReactNode;
 }) {
-  const drag = useRef<{ anchor: number; y: number; moved: boolean; blockId: string | null } | null>(null);
-  const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
-
-  /** 누른 곳의 시각을 30분 단위로 내림 */
-  const slotAt = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-    const m = from * 60 + Math.floor(((y / HOUR_PX) * 60) / SNAP) * SNAP;
-    return Math.max(from * 60, Math.min(to * 60 - SNAP, m));
-  };
-  /**
-   * anchor 에서 cur 까지 끈 칸. 다른 블록과 겹치지 않게 이웃 블록에 닿는 곳에서 멈추고,
-   * 이미 있는 블록 위에서 시작했으면 null (살짝 누르기로 고치기만)
-   */
-  const rangeTo = (anchor: number, cur: number, blockId: string | null) => {
-    if (blockId !== null || blocks.some((b) => b.start <= anchor && anchor < b.end)) return null;
-    const lo = Math.max(from * 60, ...blocks.filter((b) => b.end <= anchor).map((b) => b.end));
-    const hi = Math.min(to * 60, ...blocks.filter((b) => b.start > anchor).map((b) => b.start));
-    const c = Math.max(lo, Math.min(hi - SNAP, cur));
-    return { start: Math.min(anchor, c), end: Math.max(anchor, c) + SNAP };
-  };
-
   const top = (m: number) => ((m - from * 60) / 60) * HOUR_PX;
 
   return (
     <div
-      className={`relative border-l border-gray-100 ${editMode ? "cursor-crosshair touch-none" : ""}`}
+      className="relative border-l border-gray-100"
       style={{
         height: (to - from) * HOUR_PX,
         // 한 시간마다 가는 줄, 6시간마다(0·6·12·18시) 진한 줄
@@ -546,40 +643,11 @@ function DayColumn({
         backgroundSize: `100% ${HOUR_PX * 6}px, 100% ${HOUR_PX}px`,
         backgroundPosition: `0 ${((6 - (from % 6)) % 6) * HOUR_PX}px, 0 0`,
       }}
-      onPointerDown={(e) => {
-        if (!editMode || e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        const blockId = (e.target as Element).closest("[data-block]")?.getAttribute("data-block") ?? null;
-        drag.current = { anchor: slotAt(e), y: e.clientY, moved: false, blockId };
-      }}
-      onPointerMove={(e) => {
-        const d = drag.current;
-        if (!d) return;
-        if (Math.abs(e.clientY - d.y) > 4) d.moved = true;
-        if (d.moved) setPreview(rangeTo(d.anchor, slotAt(e), d.blockId));
-      }}
-      onPointerUp={(e) => {
-        const d = drag.current;
-        drag.current = null;
-        setPreview(null);
-        if (!d) return;
-        if (!d.moved) {
-          // 살짝 누르기: 블록이면 고치기
-          const block = blocks.find((b) => b.id === d.blockId);
-          if (block) onPick(block);
-          return;
-        }
-        const r = rangeTo(d.anchor, slotAt(e), d.blockId);
-        if (r) onCreate(r.start, r.end);
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-        setPreview(null);
-      }}
     >
       {blocks.map((b) => {
         const p = PALETTE[b.color];
         const h = ((b.end - b.start) / 60) * HOUR_PX;
+        const active = activeIds.has(b.id);
         return (
           <div
             key={b.id}
@@ -590,8 +658,8 @@ function DayColumn({
               top: top(b.start) + 1,
               height: h - 2,
               background: p.bg,
-              borderColor: activeId === b.id ? p.text : p.border,
-              borderWidth: activeId === b.id ? 2 : 1,
+              borderColor: active ? p.text : p.border,
+              borderWidth: active ? 2 : 1,
               color: p.text,
             }}
           >
