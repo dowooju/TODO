@@ -102,6 +102,20 @@ function RoutineCard({ title, slots, onChange }: { title: string; slots: Routine
   );
 }
 
+/**
+ * 한 점에서 다른 칸에 닿기까지 비어 있는 시간 (분).
+ * before: 반시계 방향(앞 칸의 끝까지), after: 시계 방향(다음 칸의 시작까지). 칸이 없으면 한 바퀴
+ */
+function freeAround(slots: RoutineSlot[], minute: number) {
+  let before = 1440;
+  let after = 1440;
+  for (const s of slots) {
+    after = Math.min(after, (s.start - minute + 1440) % 1440);
+    before = Math.min(before, (minute - (s.end % 1440) + 1440) % 1440);
+  }
+  return { before, after };
+}
+
 const SIZE = 320;
 const C = SIZE / 2;
 const R = 128;
@@ -120,7 +134,8 @@ function RoutineClock({
   onCreate: (start: number, end: number) => void;
 }) {
   // 드래그: 누른 곳(anchor)에서 시계 방향(+)·반대 방향(-)으로 얼마나 돌았는지(total) 모은다
-  const drag = useRef<{ anchor: number; last: number; total: number; slotId: string | null } | null>(null);
+  // 다른 칸과 겹치지 않게, 누른 곳이 든 빈 구간(min~max) 안에서만 늘어난다
+  const drag = useRef<{ anchor: number; last: number; total: number; min: number; max: number; slotId: string | null } | null>(null);
   const [preview, setPreview] = useState<{ start: number; end: number } | null>(null);
 
   const minuteAt = (e: ReactPointerEvent<SVGSVGElement>) => {
@@ -132,9 +147,10 @@ function RoutineClock({
   };
 
   /** 드래그한 범위를 30분 단위로 맞춘 칸. 너무 짧으면 null */
-  const rangeOf = (d: { anchor: number; total: number }) => {
-    const a = Math.round(Math.min(d.anchor, d.anchor + d.total) / SNAP) * SNAP;
-    const b = Math.round(Math.max(d.anchor, d.anchor + d.total) / SNAP) * SNAP;
+  const rangeOf = (d: { anchor: number; total: number; min: number; max: number }) => {
+    const t = Math.max(d.min, Math.min(d.max, d.total));
+    const a = Math.round(Math.min(d.anchor, d.anchor + t) / SNAP) * SNAP;
+    const b = Math.round(Math.max(d.anchor, d.anchor + t) / SNAP) * SNAP;
     if (b - a < SNAP) return null;
     const start = ((a % 1440) + 1440) % 1440;
     return { start, end: b - a >= 1440 ? start : (start + (b - a)) % 1440 };
@@ -143,7 +159,7 @@ function RoutineClock({
   return (
     <svg
       viewBox={`0 0 ${SIZE} ${SIZE}`}
-      className="w-[300px] max-w-full shrink-0 cursor-crosshair touch-none"
+      className="w-[440px] max-w-full shrink-0 cursor-crosshair touch-none"
       role="img"
       aria-label="하루 일과 동그라미. 드래그해서 시간을 고르세요"
       onPointerDown={(e) => {
@@ -151,7 +167,10 @@ function RoutineClock({
         if (dist > R + 10 || e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const slotId = (e.target as Element).closest("[data-slot]")?.getAttribute("data-slot") ?? null;
-        drag.current = { anchor: minute, last: minute, total: 0, slotId };
+        // 이미 있는 칸 위에서 누르면 새 칸을 만들지 않는다 (살짝 누르기로 고치기만)
+        const inSlot = slotId !== null || slots.some((s) => (minute - s.start + 1440) % 1440 < durationOf(s));
+        const { before, after } = freeAround(slots, minute);
+        drag.current = { anchor: minute, last: minute, total: 0, min: inSlot ? 0 : -before, max: inSlot ? 0 : after, slotId };
       }}
       onPointerMove={(e) => {
         const d = drag.current;
@@ -161,6 +180,7 @@ function RoutineClock({
         let delta = minute - d.last;
         if (delta > 720) delta -= 1440;
         if (delta < -720) delta += 1440;
+        // 겹치기 직전에서 멈춘다. total 은 실제 움직임을 따라가고, 칸은 막힌 곳까지만
         d.total = Math.max(-1440, Math.min(1440, d.total + delta));
         d.last = minute;
         setPreview(Math.abs(d.total) >= 10 ? rangeOf(d) : null);
@@ -370,7 +390,6 @@ const EDIT_FROM = 6;
 function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (blocks: WeekBlock[]) => void }) {
   const [editMode, setEditMode] = useState(false);
   const ed = useSlotEditor(blocks, onChange);
-  const today = new Date().getDay();
 
   // 보기: 블록이 있는 시간만. 수정: 하루 끝(24시)까지, 시작은 6시나 그보다 이른 블록부터
   const range = hourRangeOf(blocks);
@@ -410,9 +429,9 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
           {DAY_NAMES.map((d, i) => (
             <div
               key={d}
-              className={`rounded-t-lg py-1.5 text-center text-sm font-bold ${
-                i === 0 ? "text-sunday" : i === 6 ? "text-saturday" : "text-gray-600"
-              } ${i === today ? "bg-brand-100" : ""}`}
+              className={`mx-0.5 mb-1 rounded-lg py-2 text-center text-base font-bold ${
+                i === 0 ? "bg-[#fde2e9] text-sunday" : i === 6 ? "bg-[#e3ecfb] text-saturday" : "bg-brand-100 text-brand-600"
+              }`}
             >
               {d}
             </div>
@@ -423,7 +442,10 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
             {[...hours, to].map((h, i) => (
               <span
                 key={h}
-                className="absolute right-2 -translate-y-1/2 text-xs tabular-nums text-gray-400"
+                className={`absolute right-2 -translate-y-1/2 tabular-nums ${
+                  // 0·6·12·18·24시는 진하게
+                  h % 6 === 0 ? "text-sm font-bold text-gray-700" : "text-xs text-gray-400"
+                }`}
                 style={{ top: i * HOUR_PX }}
               >
                 {h}시
@@ -436,7 +458,6 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
               key={day}
               from={from}
               to={to}
-              isToday={day === today}
               editMode={editMode}
               blocks={ed.shown.filter((b) => b.day === day)}
               activeId={ed.editing?.id ?? null}
@@ -475,7 +496,6 @@ function WeekTable({ blocks, onChange }: { blocks: WeekBlock[]; onChange: (block
 function DayColumn({
   from,
   to,
-  isToday,
   editMode,
   blocks,
   activeId,
@@ -485,7 +505,6 @@ function DayColumn({
 }: {
   from: number;
   to: number;
-  isToday: boolean;
   editMode: boolean;
   blocks: WeekBlock[];
   activeId: string | null;
@@ -502,17 +521,30 @@ function DayColumn({
     const m = from * 60 + Math.floor(((y / HOUR_PX) * 60) / SNAP) * SNAP;
     return Math.max(from * 60, Math.min(to * 60 - SNAP, m));
   };
-  const rangeTo = (anchor: number, cur: number) => ({ start: Math.min(anchor, cur), end: Math.max(anchor, cur) + SNAP });
+  /**
+   * anchor 에서 cur 까지 끈 칸. 다른 블록과 겹치지 않게 이웃 블록에 닿는 곳에서 멈추고,
+   * 이미 있는 블록 위에서 시작했으면 null (살짝 누르기로 고치기만)
+   */
+  const rangeTo = (anchor: number, cur: number, blockId: string | null) => {
+    if (blockId !== null || blocks.some((b) => b.start <= anchor && anchor < b.end)) return null;
+    const lo = Math.max(from * 60, ...blocks.filter((b) => b.end <= anchor).map((b) => b.end));
+    const hi = Math.min(to * 60, ...blocks.filter((b) => b.start > anchor).map((b) => b.start));
+    const c = Math.max(lo, Math.min(hi - SNAP, cur));
+    return { start: Math.min(anchor, c), end: Math.max(anchor, c) + SNAP };
+  };
 
   const top = (m: number) => ((m - from * 60) / 60) * HOUR_PX;
 
   return (
     <div
-      className={`relative border-l border-gray-100 ${isToday ? "bg-brand-50/50" : ""} ${editMode ? "cursor-crosshair touch-none" : ""}`}
+      className={`relative border-l border-gray-100 ${editMode ? "cursor-crosshair touch-none" : ""}`}
       style={{
         height: (to - from) * HOUR_PX,
-        // 한 시간마다 가는 줄
-        backgroundImage: `repeating-linear-gradient(to bottom, #f0f0f0 0 1px, transparent 1px ${HOUR_PX}px)`,
+        // 한 시간마다 가는 줄, 6시간마다(0·6·12·18시) 진한 줄
+        // (줄 하나짜리 무늬를 정해진 크기로 되풀이해야 칸 높이와 상관없이 제자리에 그려진다)
+        backgroundImage: "linear-gradient(#c9c9c9 0 1.5px, transparent 1.5px), linear-gradient(#f0f0f0 0 1px, transparent 1px)",
+        backgroundSize: `100% ${HOUR_PX * 6}px, 100% ${HOUR_PX}px`,
+        backgroundPosition: `0 ${((6 - (from % 6)) % 6) * HOUR_PX}px, 0 0`,
       }}
       onPointerDown={(e) => {
         if (!editMode || e.button !== 0) return;
@@ -524,7 +556,7 @@ function DayColumn({
         const d = drag.current;
         if (!d) return;
         if (Math.abs(e.clientY - d.y) > 4) d.moved = true;
-        if (d.moved) setPreview(rangeTo(d.anchor, slotAt(e)));
+        if (d.moved) setPreview(rangeTo(d.anchor, slotAt(e), d.blockId));
       }}
       onPointerUp={(e) => {
         const d = drag.current;
@@ -537,8 +569,8 @@ function DayColumn({
           if (block) onPick(block);
           return;
         }
-        const r = rangeTo(d.anchor, slotAt(e));
-        onCreate(r.start, r.end);
+        const r = rangeTo(d.anchor, slotAt(e), d.blockId);
+        if (r) onCreate(r.start, r.end);
       }}
       onPointerCancel={() => {
         drag.current = null;
