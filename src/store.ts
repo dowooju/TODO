@@ -61,8 +61,8 @@ interface AppState {
   panelProjectId: string | null;
 
   // ── 화면 상태 ──
-  /** 상단 탭: 내 달력 / 업무 방 (F-32) */
-  tab: "calendar" | "work";
+  /** 상단 탭: 내 달력 / 업무 방 (F-32) / 시간표 */
+  tab: "calendar" | "work" | "timetable";
   /** 업무 방에서 열어 둔 프로젝트 상세. null 이면 대시보드 */
   openProjectId: string | null;
   /** 업무 방에서 보관함(완료한 프로젝트)을 보고 있는지 */
@@ -96,6 +96,7 @@ interface AppState {
   /** "내 달력" 탭을 눌렀을 때 (F-32a) */
   pressCalendarTab: () => void;
   openWork: () => void;
+  openTimetable: () => void;
   openProject: (id: string | null) => void;
   openArchive: (open: boolean) => void;
   openDay: (dateKey: string) => void;
@@ -260,6 +261,7 @@ export const useApp = create<AppState>((set, get) => {
       }),
     // 업무 방 탭을 누르면 언제나 대시보드부터 보여준다
     openWork: () => set({ tab: "work", openProjectId: null, archiveOpen: false, detailId: null }),
+    openTimetable: () => set({ tab: "timetable", detailId: null }),
     // 보관함에서 연 프로젝트는 닫으면 보관함으로 돌아간다
     openProject: (id) => set({ tab: "work", openProjectId: id }),
     openArchive: (archiveOpen) => set({ tab: "work", archiveOpen, openProjectId: null }),

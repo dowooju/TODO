@@ -9,6 +9,7 @@ import { ProjectTasksPanel } from "./components/ProjectTasksPanel";
 import { SomedayPanel } from "./components/SomedayPanel";
 import { TaskDetail } from "./components/TaskDetail";
 import { TaskFormModal } from "./components/TaskFormModal";
+import { Timetable } from "./components/Timetable";
 import { TopBar } from "./components/TopBar";
 import { WeekView } from "./components/WeekView";
 import { WorkRoom } from "./components/WorkRoom";
@@ -71,7 +72,11 @@ function MainScreen() {
   return (
     <div className="flex h-full flex-col">
       <TopBar />
-      {tab === "work" ? (
+      {tab === "timetable" ? (
+        <main className="min-h-0 flex-1 overflow-y-auto p-6">
+          <Timetable />
+        </main>
+      ) : tab === "work" ? (
         // 업무 방에는 언젠가 패널 없이 대시보드가 창 너비를 다 쓴다
         <main className="min-h-0 flex-1 p-6">
           <WorkRoom />
